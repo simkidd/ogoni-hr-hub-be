@@ -1,0 +1,48 @@
+{
+  "name": "ogoni-hr-hub-backend",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "postinstall": "prisma generate",
+    "generate": "prisma generate",
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "npm run build && node --watch dist/main.js",
+    "start": "node dist/main.js",
+    "db:validate": "prisma validate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "npm run build && node dist/modules/prisma/prisma.seed.js",
+    "db:seed:demo": "npm run build && node dist/modules/prisma/demo.seed.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/config": "^4.0.0",
+    "@nestjs/jwt": "^11.0.0",
+    "@nestjs/swagger": "^11.2.0",
+    "@nestjs/throttler": "^6.5.0",
+    "@prisma/client": "^7.8.0",
+    "@prisma/adapter-pg": "^7.8.0",
+    "@supabase/supabase-js": "^2.100.0",
+    "argon2": "^0.45.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.0",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^17.0.0",
+    "helmet": "^8.1.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "prisma": "^7.8.0",
+    "typescript": "~5.9.3",
+    "@types/node": "^22",
+    "@types/express": "^5",
+    "@types/cookie-parser": "^1.4.9"
+  }
+}

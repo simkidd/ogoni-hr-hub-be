@@ -1,0 +1,890 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum CodePurpose {
+  PASSWORD_RESET
+  PHONE_VERIFICATION
+  EMAIL_VERIFICATION
+}
+
+enum VerificationStatus {
+  PENDING
+  CHANGES_REQUESTED
+  VERIFIED
+  REJECTED
+}
+
+enum Availability {
+  AVAILABLE
+  BUSY
+  OPEN_TO_OFFERS
+}
+
+enum DocumentType {
+  NATIONAL_ID
+  CERTIFICATE
+  BUSINESS_PROPOSAL
+  PROOF_OF_BUSINESS
+  EQUIPMENT_QUOTE
+  SALES_RECORDS
+  OTHER
+}
+
+enum CentreStatus {
+  OPEN
+  LIMITED
+  CLOSED
+}
+
+enum SummitCategory {
+  ARTISAN
+  PROFESSIONAL
+  ENTREPRENEUR
+  BUSINESS_OWNER
+  STUDENT
+  JOB_SEEKER
+  OTHER
+}
+
+enum SummitStatus {
+  NEW
+  INCOMPLETE
+  POSSIBLE_DUPLICATE
+  MERGED
+  INVITED
+  ACTIVATED
+}
+
+enum EmployerMemberRole {
+  OWNER
+  MEMBER
+}
+
+enum JobType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  APPRENTICESHIP
+}
+
+enum PayPeriod {
+  DAY
+  MONTH
+  PROJECT
+}
+
+enum JobStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+enum JobApplicationStatus {
+  SUBMITTED
+  SHORTLISTED
+  INTERVIEW
+  HIRED
+  REJECTED
+  WITHDRAWN
+}
+
+enum FundingType {
+  GRANT
+  LOAN
+}
+
+enum FundingStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  APPROVED
+  REJECTED
+}
+
+enum OpportunityStatus {
+  DRAFT
+  OPEN
+  PAUSED
+  CLOSED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  SHORTLISTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum MentorshipStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  ENDED
+}
+
+enum EnquiryStatus {
+  NEW
+  READ
+  REPLIED
+}
+
+model User {
+  id           String         @id @default(uuid()) @db.Uuid
+  email        String         @unique
+  phone        String         @unique
+  fullName     String
+  passwordHash String
+  status       UserStatus     @default(ACTIVE)
+  communityId  String?        @db.Uuid
+  community    Community?     @relation(fields: [communityId], references: [id])
+  roles        UserRole[]
+  tokens       RefreshToken[]
+  auditLogs    AuditLog[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  phoneVerifiedAt    DateTime?
+  gender             String?
+  currentLocation    String?
+  photoPath          String?
+  verificationStatus VerificationStatus @default(PENDING)
+  /// The officer and centre that registered this person. Empty when they signed up themselves.
+  registeredById     String?            @db.Uuid
+  registeredBy       User?              @relation("UserRegistrar", fields: [registeredById], references: [id])
+  registeredCentreId String?            @db.Uuid
+  registeredCentre   Centre?            @relation(fields: [registeredCentreId], references: [id])
+
+  registeredUsers         User[]                   @relation("UserRegistrar")
+  registeredBusinesses    Business[]               @relation("BusinessRegistrar")
+  verificationCodes       VerificationCode[]
+  invitationsSent         StaffInvitation[]
+  workerProfile           WorkerProfile?
+  professionalProfile     ProfessionalProfile?
+  diasporaProfile         DiasporaProfile?
+  mentorProfile           MentorProfile?
+  skills                  UserSkill[]
+  documents               Document[]               @relation("DocumentOwner")
+  documentsReviewed       Document[]               @relation("DocumentReviewer")
+  verifications           Verification[]           @relation("VerificationSubject")
+  verificationsReviewed   Verification[]           @relation("VerificationReviewer")
+  centres                 CentreOfficer[]
+  summitMatches           SummitRecord[]           @relation("SummitMatch")
+  summitActivation        SummitRecord?            @relation("SummitActivation")
+  summitImports           SummitRecord[]           @relation("SummitImporter")
+  businesses              Business[]               @relation("BusinessOwner")
+  employers               EmployerMember[]
+  jobApplications         JobApplication[]
+  fundingApplications     FundingApplication[]
+  fundingStatusChanges    FundingStatusHistory[]
+  trainingApplications    TrainingApplication[]
+  scholarshipApplications ScholarshipApplication[]
+  mentorshipRequests      MentorshipRequest[]
+  enquiriesReceived       Enquiry[]                @relation("EnquiryRecipient")
+  enquiriesSent           Enquiry[]                @relation("EnquirySender")
+  savedItems              SavedItem[]              @relation("SavedItemOwner")
+  savedBy                 SavedItem[]              @relation("SavedPerson")
+
+  @@index([communityId])
+  @@index([registeredById])
+  @@index([registeredCentreId])
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  name        String           @unique
+  users       UserRole[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+
+  invitations StaffInvitation[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id    String           @id @default(uuid()) @db.Uuid
+  key   String           @unique
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  /// Set only when the token was swapped for a new one, not on logout.
+  rotatedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Lga {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String      @unique
+  communities Community[]
+
+  summitRecords SummitRecord[]
+
+  @@map("lgas")
+}
+
+model Community {
+  id    String @id @default(uuid()) @db.Uuid
+  name  String
+  lgaId String @db.Uuid
+  lga   Lga    @relation(fields: [lgaId], references: [id])
+  users User[]
+
+  centres       Centre[]
+  businesses    Business[]
+  summitRecords SummitRecord[]
+
+  @@unique([lgaId, name])
+  @@map("communities")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String?  @db.Uuid
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([actorId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ---------- Accounts ----------
+
+model VerificationCode {
+  id        String      @id @default(uuid()) @db.Uuid
+  userId    String      @db.Uuid
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   CodePurpose
+  /// Hash only. The code itself is never stored.
+  codeHash  String
+  attempts  Int         @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime    @default(now())
+
+  @@index([userId, purpose])
+  @@map("verification_codes")
+}
+
+model StaffInvitation {
+  id          String    @id @default(uuid()) @db.Uuid
+  email       String
+  roleId      String    @db.Uuid
+  role        Role      @relation(fields: [roleId], references: [id])
+  /// The centre a registration officer will work at.
+  centreId    String?   @db.Uuid
+  centre      Centre?   @relation(fields: [centreId], references: [id])
+  tokenHash   String    @unique
+  invitedById String    @db.Uuid
+  invitedBy   User      @relation(fields: [invitedById], references: [id])
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([email])
+  @@map("staff_invitations")
+}
+
+// ---------- Profiles ----------
+
+/// Artisans and other skilled workers.
+model WorkerProfile {
+  id                   String       @id @default(uuid()) @db.Uuid
+  userId               String       @unique @db.Uuid
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  occupation           String
+  yearsExperience      Int?
+  education            String?
+  certification        String?
+  workHistory          String?
+  bio                  String?
+  employmentPreference JobType?
+  availability         Availability @default(AVAILABLE)
+  /// Shown in the public talent directory. Phone and email are never public.
+  isPublic             Boolean      @default(false)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  @@index([isPublic, availability])
+  @@map("worker_profiles")
+}
+
+model ProfessionalProfile {
+  id                   String       @id @default(uuid()) @db.Uuid
+  userId               String       @unique @db.Uuid
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  occupation           String
+  industry             String?
+  yearsExperience      Int?
+  education            String?
+  certification        String?
+  workHistory          String?
+  bio                  String?
+  employmentPreference JobType?
+  availability         Availability @default(AVAILABLE)
+  /// Shown in the public talent directory. Phone and email are never public.
+  isPublic             Boolean      @default(false)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  @@index([isPublic, availability])
+  @@map("professional_profiles")
+}
+
+model Skill {
+  id    String      @id @default(uuid()) @db.Uuid
+  name  String      @unique
+  users UserSkill[]
+  jobs  JobSkill[]
+
+  @@map("skills")
+}
+
+model UserSkill {
+  userId  String @db.Uuid
+  skillId String @db.Uuid
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill   Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([userId, skillId])
+  @@index([skillId])
+  @@map("user_skills")
+}
+
+// ---------- Documents and verification ----------
+
+/// A private file. Delete the stored file before deleting the row.
+model Document {
+  id                   String              @id @default(uuid()) @db.Uuid
+  ownerId              String              @db.Uuid
+  owner                User                @relation("DocumentOwner", fields: [ownerId], references: [id])
+  businessId           String?             @db.Uuid
+  business             Business?           @relation(fields: [businessId], references: [id])
+  fundingApplicationId String?             @db.Uuid
+  fundingApplication   FundingApplication? @relation(fields: [fundingApplicationId], references: [id])
+  type                 DocumentType
+  fileName             String
+  storagePath          String              @unique
+  mimeType             String
+  sizeBytes            Int
+  status               VerificationStatus  @default(PENDING)
+  reviewedById         String?             @db.Uuid
+  reviewedBy           User?               @relation("DocumentReviewer", fields: [reviewedById], references: [id])
+  reviewedAt           DateTime?
+  createdAt            DateTime            @default(now())
+
+  @@index([ownerId])
+  @@index([businessId])
+  @@index([fundingApplicationId])
+  @@index([reviewedById])
+  @@map("documents")
+}
+
+/// One review of a person, a business or an employer. Exactly one of the three is set (checked by the database).
+/// Rows are kept as history; the current result is `verificationStatus` on the record itself.
+model Verification {
+  id           String             @id @default(uuid()) @db.Uuid
+  userId       String?            @db.Uuid
+  user         User?              @relation("VerificationSubject", fields: [userId], references: [id], onDelete: Restrict)
+  businessId   String?            @db.Uuid
+  business     Business?          @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  employerId   String?            @db.Uuid
+  employer     Employer?          @relation(fields: [employerId], references: [id], onDelete: Restrict)
+  status       VerificationStatus @default(PENDING)
+  /// Must not be the officer who registered the person or business (checked by the API).
+  reviewedById String?            @db.Uuid
+  reviewedBy   User?              @relation("VerificationReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?
+  note         String?
+  createdAt    DateTime           @default(now())
+
+  @@index([userId])
+  @@index([businessId])
+  @@index([employerId])
+  @@index([reviewedById])
+  @@index([status, createdAt])
+  @@map("verifications")
+}
+
+// ---------- Centres and summit ----------
+
+model Centre {
+  id                   String            @id @default(uuid()) @db.Uuid
+  name                 String
+  communityId          String            @db.Uuid
+  community            Community         @relation(fields: [communityId], references: [id])
+  status               CentreStatus      @default(OPEN)
+  officers             CentreOfficer[]
+  registeredUsers      User[]
+  registeredBusinesses Business[]
+  invitations          StaffInvitation[]
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  @@unique([communityId, name])
+  @@map("centres")
+}
+
+model CentreOfficer {
+  centreId   String   @db.Uuid
+  userId     String   @db.Uuid
+  centre     Centre   @relation(fields: [centreId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([centreId, userId])
+  @@index([userId])
+  @@map("centre_officers")
+}
+
+/// One row of an imported summit registration file.
+model SummitRecord {
+  id              String         @id @default(uuid()) @db.Uuid
+  /// File name and row number together stop the same row being imported twice.
+  sourceFile      String
+  rowNumber       Int
+  fullName        String
+  phone           String?
+  email           String?
+  lgaId           String?        @db.Uuid
+  lga             Lga?           @relation(fields: [lgaId], references: [id])
+  communityId     String?        @db.Uuid
+  community       Community?     @relation(fields: [communityId], references: [id])
+  occupation      String?
+  category        SummitCategory @default(OTHER)
+  status          SummitStatus   @default(NEW)
+  /// The earlier record this one may repeat.
+  duplicateOfId   String?        @db.Uuid
+  duplicateOf     SummitRecord?  @relation("SummitDuplicate", fields: [duplicateOfId], references: [id])
+  duplicates      SummitRecord[] @relation("SummitDuplicate")
+  /// The existing account this record may belong to.
+  matchedUserId   String?        @db.Uuid
+  matchedUser     User?          @relation("SummitMatch", fields: [matchedUserId], references: [id], onDelete: SetNull)
+  /// The account created from this record.
+  activatedUserId String?        @unique @db.Uuid
+  activatedUser   User?          @relation("SummitActivation", fields: [activatedUserId], references: [id], onDelete: SetNull)
+  importedById    String         @db.Uuid
+  importedBy      User           @relation("SummitImporter", fields: [importedById], references: [id])
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([sourceFile, rowNumber])
+  @@index([phone])
+  @@index([status])
+  @@index([lgaId])
+  @@index([communityId])
+  @@index([duplicateOfId])
+  @@index([matchedUserId])
+  @@index([importedById])
+  @@map("summit_records")
+}
+
+// ---------- Businesses and jobs ----------
+
+model Business {
+  id                  String               @id @default(uuid()) @db.Uuid
+  ownerId             String               @db.Uuid
+  owner               User                 @relation("BusinessOwner", fields: [ownerId], references: [id])
+  communityId         String               @db.Uuid
+  community           Community            @relation(fields: [communityId], references: [id])
+  name                String
+  category            String
+  description         String?
+  products            String[]
+  yearsOperating      Int?
+  employeeCount       Int?
+  mainChallenge       String?
+  fundingInterests    String[]
+  logoPath            String?
+  photoPaths          String[]
+  /// Shown in the public business directory.
+  isPublic            Boolean              @default(false)
+  verificationStatus  VerificationStatus   @default(PENDING)
+  registeredById      String?              @db.Uuid
+  registeredBy        User?                @relation("BusinessRegistrar", fields: [registeredById], references: [id])
+  registeredCentreId  String?              @db.Uuid
+  registeredCentre    Centre?              @relation(fields: [registeredCentreId], references: [id])
+  documents           Document[]
+  verifications       Verification[]
+  fundingApplications FundingApplication[]
+  enquiries           Enquiry[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  @@index([ownerId])
+  @@index([communityId])
+  @@index([registeredById])
+  @@index([registeredCentreId])
+  @@index([isPublic, category])
+  @@map("businesses")
+}
+
+model Employer {
+  id                 String             @id @default(uuid()) @db.Uuid
+  name               String
+  industry           String
+  location           String
+  description        String?
+  logoPath           String?
+  verificationStatus VerificationStatus @default(PENDING)
+  members            EmployerMember[]
+  jobs               Job[]
+  verifications      Verification[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([name])
+  @@map("employers")
+}
+
+model EmployerMember {
+  employerId String             @db.Uuid
+  userId     String             @db.Uuid
+  employer   Employer           @relation(fields: [employerId], references: [id], onDelete: Cascade)
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       EmployerMemberRole @default(MEMBER)
+  createdAt  DateTime           @default(now())
+
+  @@id([employerId, userId])
+  @@index([userId])
+  @@map("employer_members")
+}
+
+model Job {
+  id           String           @id @default(uuid()) @db.Uuid
+  employerId   String           @db.Uuid
+  employer     Employer         @relation(fields: [employerId], references: [id])
+  title        String
+  category     String
+  type         JobType
+  location     String
+  /// Pay is in whole naira.
+  payMin       Int?
+  payMax       Int?
+  payPeriod    PayPeriod?
+  description  String
+  requirements String?
+  openings     Int              @default(1)
+  status       JobStatus        @default(DRAFT)
+  postedAt     DateTime?
+  closesAt     DateTime?
+  skills       JobSkill[]
+  applications JobApplication[]
+  savedBy      SavedItem[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([employerId])
+  @@index([status, postedAt])
+  @@map("jobs")
+}
+
+model JobSkill {
+  jobId   String @db.Uuid
+  skillId String @db.Uuid
+  job     Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  skill   Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([jobId, skillId])
+  @@index([skillId])
+  @@map("job_skills")
+}
+
+model JobApplication {
+  id          String               @id @default(uuid()) @db.Uuid
+  jobId       String               @db.Uuid
+  job         Job                  @relation(fields: [jobId], references: [id])
+  userId      String               @db.Uuid
+  user        User                 @relation(fields: [userId], references: [id])
+  coverNote   String?
+  status      JobApplicationStatus @default(SUBMITTED)
+  submittedAt DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@unique([jobId, userId])
+  @@index([userId])
+  @@map("job_applications")
+}
+
+// ---------- Funding ----------
+
+model FundingProgramme {
+  id                String               @id @default(uuid()) @db.Uuid
+  name              String
+  sponsor           String
+  type              FundingType
+  /// Whole naira.
+  maxAmount         Int
+  supports          String
+  eligibility       String
+  requiredDocuments DocumentType[]
+  status            OpportunityStatus    @default(DRAFT)
+  /// Empty when applications are accepted all year.
+  closesAt          DateTime?
+  applications      FundingApplication[]
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([status, closesAt])
+  @@map("funding_programmes")
+}
+
+model FundingApplication {
+  id              String                 @id @default(uuid()) @db.Uuid
+  reference       String                 @unique
+  programmeId     String                 @db.Uuid
+  programme       FundingProgramme       @relation(fields: [programmeId], references: [id])
+  businessId      String                 @db.Uuid
+  business        Business               @relation(fields: [businessId], references: [id])
+  applicantId     String                 @db.Uuid
+  applicant       User                   @relation(fields: [applicantId], references: [id])
+  /// Whole naira. Amount and purpose may be empty while the application is a draft.
+  amountRequested Int?
+  purpose         String?
+  status          FundingStatus          @default(DRAFT)
+  submittedAt     DateTime?
+  documents       Document[]
+  history         FundingStatusHistory[]
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  @@index([programmeId, status])
+  @@index([businessId])
+  @@index([applicantId])
+  @@map("funding_applications")
+}
+
+model FundingStatusHistory {
+  id            String             @id @default(uuid()) @db.Uuid
+  applicationId String             @db.Uuid
+  application   FundingApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  status        FundingStatus
+  changedById   String?            @db.Uuid
+  changedBy     User?              @relation(fields: [changedById], references: [id], onDelete: SetNull)
+  note          String?
+  createdAt     DateTime           @default(now())
+
+  @@index([applicationId, createdAt])
+  @@index([changedById])
+  @@map("funding_status_history")
+}
+
+// ---------- Training, scholarships, mentorship and diaspora ----------
+
+model TrainingOpportunity {
+  id           String                @id @default(uuid()) @db.Uuid
+  title        String
+  provider     String
+  description  String
+  location     String?
+  places       Int?
+  startsAt     DateTime?
+  endsAt       DateTime?
+  closesAt     DateTime?
+  status       OpportunityStatus     @default(DRAFT)
+  applications TrainingApplication[]
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  @@index([status, closesAt])
+  @@map("training_opportunities")
+}
+
+model TrainingApplication {
+  id          String              @id @default(uuid()) @db.Uuid
+  trainingId  String              @db.Uuid
+  training    TrainingOpportunity @relation(fields: [trainingId], references: [id])
+  userId      String              @db.Uuid
+  user        User                @relation(fields: [userId], references: [id])
+  statement   String?
+  status      ApplicationStatus   @default(SUBMITTED)
+  submittedAt DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@unique([trainingId, userId])
+  @@index([userId])
+  @@map("training_applications")
+}
+
+model Scholarship {
+  id           String                   @id @default(uuid()) @db.Uuid
+  name         String
+  sponsor      String
+  description  String
+  eligibility  String
+  /// Whole naira.
+  amount       Int?
+  closesAt     DateTime?
+  status       OpportunityStatus        @default(DRAFT)
+  applications ScholarshipApplication[]
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+
+  @@index([status, closesAt])
+  @@map("scholarships")
+}
+
+model ScholarshipApplication {
+  id            String            @id @default(uuid()) @db.Uuid
+  scholarshipId String            @db.Uuid
+  scholarship   Scholarship       @relation(fields: [scholarshipId], references: [id])
+  userId        String            @db.Uuid
+  user          User              @relation(fields: [userId], references: [id])
+  statement     String?
+  status        ApplicationStatus @default(SUBMITTED)
+  submittedAt   DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@unique([scholarshipId, userId])
+  @@index([userId])
+  @@map("scholarship_applications")
+}
+
+model MentorProfile {
+  id                  String              @id @default(uuid()) @db.Uuid
+  userId              String              @unique @db.Uuid
+  user                User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expertise           String[]
+  bio                 String?
+  isAcceptingRequests Boolean             @default(true)
+  requests            MentorshipRequest[]
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@map("mentor_profiles")
+}
+
+model MentorshipRequest {
+  id        String           @id @default(uuid()) @db.Uuid
+  mentorId  String           @db.Uuid
+  mentor    MentorProfile    @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+  menteeId  String           @db.Uuid
+  mentee    User             @relation(fields: [menteeId], references: [id], onDelete: Cascade)
+  topic     String
+  message   String?
+  status    MentorshipStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([mentorId, status])
+  @@index([menteeId])
+  @@map("mentorship_requests")
+}
+
+model DiasporaProfile {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  country      String
+  city         String?
+  profession   String?
+  organisation String?
+  bio          String?
+  /// For example mentorship, investment or hiring.
+  interests    String[]
+  isPublic     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("diaspora_profiles")
+}
+
+// ---------- Contact ----------
+
+/// A message to a business, to a person, or to the hub when neither is set.
+model Enquiry {
+  id          String        @id @default(uuid()) @db.Uuid
+  businessId  String?       @db.Uuid
+  business    Business?     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  recipientId String?       @db.Uuid
+  recipient   User?         @relation("EnquiryRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  /// Empty when sent by a guest.
+  senderId    String?       @db.Uuid
+  sender      User?         @relation("EnquirySender", fields: [senderId], references: [id], onDelete: SetNull)
+  name        String
+  email       String?
+  phone       String?
+  message     String
+  status      EnquiryStatus @default(NEW)
+  createdAt   DateTime      @default(now())
+
+  @@index([businessId])
+  @@index([recipientId])
+  @@index([senderId])
+  @@index([status, createdAt])
+  @@map("enquiries")
+}
+
+// ---------- Saved items ----------
+
+/// A job or a person's profile that someone saved. Exactly one of the two is set (checked by the database).
+model SavedItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  user        User     @relation("SavedItemOwner", fields: [userId], references: [id], onDelete: Cascade)
+  jobId       String?  @db.Uuid
+  job         Job?     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  savedUserId String?  @db.Uuid
+  savedUser   User?    @relation("SavedPerson", fields: [savedUserId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, jobId])
+  @@unique([userId, savedUserId])
+  @@index([jobId])
+  @@index([savedUserId])
+  @@map("saved_items")
+}
