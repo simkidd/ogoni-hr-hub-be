@@ -2,10 +2,11 @@ import { Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { JwtModule } from "@nestjs/jwt";
-import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { ThrottlerModule } from "@nestjs/throttler";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { AuthGuard } from "./common/guards/auth.guard";
+import { ClientThrottlerGuard } from "./common/guards/client-throttler.guard";
 import { ErrorFilter } from "./common/filters/error.filter";
 import { EnvelopeInterceptor } from "./common/interceptors/envelope.interceptor";
 import { validateEnv } from "./config/env";
@@ -81,7 +82,7 @@ import { VerificationsModule } from "./modules/verifications/verifications.modul
     VerificationsModule,
   ],
   providers: [
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: ClientThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
     { provide: APP_FILTER, useClass: ErrorFilter },
