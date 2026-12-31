@@ -46,11 +46,16 @@ const select = {
   skills: { select: { skill: { select: { name: true } } } },
 } satisfies Prisma.JobSelect;
 
+/** What an employer sees of a person who applied. */
 const workDetails = {
   select: {
     occupation: true,
     yearsExperience: true,
+    education: true,
     certification: true,
+    workHistory: true,
+    bio: true,
+    employmentPreference: true,
     availability: true,
   },
 } as const;
