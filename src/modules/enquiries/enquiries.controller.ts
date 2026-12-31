@@ -16,7 +16,11 @@ import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import type { AuthUser } from "../../common/types/auth-user.type";
-import { SendEnquiryDto, UpdateEnquiryDto } from "./dto/enquiry.dto";
+import {
+  MyEnquiriesQueryDto,
+  SendEnquiryDto,
+  UpdateEnquiryDto,
+} from "./dto/enquiry.dto";
 import { EnquiriesService } from "./enquiries.service";
 
 @ApiTags("enquiries")
@@ -35,7 +39,7 @@ export class EnquiriesController {
   @Get("mine")
   @ApiBearerAuth()
   @ResponseMessage("Enquiries retrieved.")
-  mine(@CurrentUser() user: AuthUser, @Query() query: PageQueryDto) {
+  mine(@CurrentUser() user: AuthUser, @Query() query: MyEnquiriesQueryDto) {
     return this.enquiries.mine(user.id, query);
   }
 

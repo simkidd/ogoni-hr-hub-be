@@ -6,7 +6,11 @@ import { paginate } from "../../common/utils/paginate";
 import type { AuthUser } from "../../common/types/auth-user.type";
 import { found } from "../../common/utils/found";
 import { PrismaService } from "../prisma/prisma.service";
-import type { SendEnquiryDto, UpdateEnquiryDto } from "./dto/enquiry.dto";
+import type {
+  MyEnquiriesQueryDto,
+  SendEnquiryDto,
+  UpdateEnquiryDto,
+} from "./dto/enquiry.dto";
 
 const sentTo = (userId: string): Prisma.EnquiryWhereInput => ({
   OR: [{ recipientId: userId }, { business: { ownerId: userId } }],
@@ -52,8 +56,8 @@ export class EnquiriesService {
     await this.db.enquiry.create({ data: dto });
   }
 
-  mine(userId: string, query: PageQueryDto) {
-    return this.page(sentTo(userId), query);
+  mine(userId: string, { status, ...query }: MyEnquiriesQueryDto) {
+    return this.page({ ...sentTo(userId), status }, query);
   }
 
   hub(query: PageQueryDto) {

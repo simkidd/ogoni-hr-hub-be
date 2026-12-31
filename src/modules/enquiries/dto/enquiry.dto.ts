@@ -1,3 +1,4 @@
+import { PageQueryDto } from "../../../common/dto/page-query.dto";
 import { EnquiryStatus } from "../../../generated/prisma/client";
 import {
   EmailField,
@@ -18,6 +19,10 @@ export class SendEnquiryDto {
   @EmailField({ nullable: true }) email?: string | null;
   @PhoneField({ nullable: true }) phone?: string | null;
   @TextField(1000) message: string;
+}
+
+export class MyEnquiriesQueryDto extends PageQueryDto {
+  @EnumField(EnquiryStatus, { optional: true }) status?: EnquiryStatus;
 }
 
 export class UpdateEnquiryDto {
