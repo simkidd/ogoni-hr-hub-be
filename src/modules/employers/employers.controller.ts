@@ -1,11 +1,18 @@
-import { Body, Controller, Get, Put, Query } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Put,
+  Query,
+} from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ResponseMessage } from "../../common/decorators/response-message.decorator";
-import { SearchQueryDto } from "../../common/dto/page-query.dto";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import type { AuthUser } from "../../common/types/auth-user.type";
-import { SaveEmployerDto } from "./dto/employer.dto";
+import { ListEmployersQueryDto, SaveEmployerDto } from "./dto/employer.dto";
 import { EmployersService } from "./employers.service";
 
 @ApiTags("employers")
@@ -17,7 +24,7 @@ export class EmployersController {
   @Get()
   @Roles("ADMIN")
   @ResponseMessage("Employers retrieved.")
-  list(@Query() query: SearchQueryDto) {
+  list(@Query() query: ListEmployersQueryDto) {
     return this.employers.list(query);
   }
 
@@ -35,5 +42,13 @@ export class EmployersController {
   @ResponseMessage("Organisation saved.")
   save(@CurrentUser() user: AuthUser, @Body() dto: SaveEmployerDto) {
     return this.employers.save(user.id, dto);
+  }
+
+  /** With the owner's contact details and earlier checks. */
+  @Get(":id")
+  @Roles("ADMIN", "VERIFICATION_OFFICER")
+  @ResponseMessage("Employer retrieved.")
+  one(@Param("id", ParseUUIDPipe) id: string) {
+    return this.employers.one(id);
   }
 }

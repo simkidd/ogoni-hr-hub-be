@@ -1,13 +1,15 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "../../generated/prisma/client";
 import { Paginated } from "../../common/types/api-response.type";
+import { bestMatches, inOrder } from "../../common/utils/best-matches";
 import { paginate } from "../../common/utils/paginate";
 import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { placeSelect, toPlace } from "../../common/utils/place";
 import { publicName } from "../../common/utils/public-name";
 import { PrismaService } from "../prisma/prisma.service";
-import type { ListTalentQueryDto } from "./dto/talent.dto";
+import { openJob } from "../jobs/open-job";
+import type { ListTalentQueryDto, MatchTalentQueryDto } from "./dto/talent.dto";
 
 const profile = {
   select: {
@@ -106,6 +108,50 @@ export class TalentService {
       this.db.user.count({ where }),
     ]);
     return new Paginated(rows.map(toTalent), total, page, limit);
+  }
+
+  /** Listed people with a skill this employer's open jobs ask for, leaving out those who applied. */
+  async matches(userId: string, { jobId, page, limit }: MatchTalentQueryDto) {
+    const job: Prisma.JobWhereInput = {
+      AND: [
+        openJob(),
+        { employer: { members: { some: { userId } } } },
+        jobId ? { id: jobId } : {},
+      ],
+    };
+    const wanted = await this.db.skill.findMany({
+      where: { jobs: { some: { job } } },
+    });
+    const shared = { skillId: { in: wanted.map((s) => s.id) } };
+    const rows = await this.db.user.findMany({
+      where: {
+        AND: [
+          listed,
+          {
+            id: { not: userId },
+            skills: { some: shared },
+            jobApplications: { none: { job, status: { not: "WITHDRAWN" } } },
+          },
+        ],
+      },
+      select: { id: true, _count: { select: { skills: { where: shared } } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const ids = bestMatches(rows, page, limit);
+    const people = await this.db.user.findMany({
+      where: { id: { in: ids } },
+      select,
+    });
+    const names = new Set(wanted.map((s) => s.name));
+    return new Paginated(
+      inOrder(ids, people.map(toTalent)).map((person) => ({
+        ...person,
+        matchingSkills: person.skills.filter((s) => names.has(s)),
+      })),
+      rows.length,
+      page,
+      limit,
+    );
   }
 
   async one(id: string) {

@@ -3,13 +3,15 @@ import {
   BooleanField,
   EnumField,
   IntField,
+  PhoneField,
   TextField,
   TextListField,
   UuidField,
 } from "../../../common/decorators/fields.decorator";
 
 export class PersonalDetailsDto {
-  @UuidField() communityId: string;
+  @UuidField({ optional: true }) communityId?: string;
+  @PhoneField({ optional: true }) phone?: string;
   @TextField(30, { nullable: true }) gender?: string | null;
   @TextField(120, { nullable: true }) currentLocation?: string | null;
 }

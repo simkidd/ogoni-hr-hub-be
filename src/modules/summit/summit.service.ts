@@ -7,7 +7,7 @@ import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { normalizeEmail } from "../../common/utils/normalize-email";
 import { normalizeName } from "../../common/utils/normalize-name";
-import { normalizePhone } from "../../common/utils/normalize-phone";
+import { normalizePhone, PHONE } from "../../common/utils/normalize-phone";
 import { placeSelect, toPlace } from "../../common/utils/place";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -60,7 +60,7 @@ const cleanPhone = (phone: string) => {
     .replace(/[^\d+]/g, "")
     .replace(/^234(?=\d{10}$)/, "+234");
   const normal = normalizePhone(digits);
-  return /^\+234\d{10}$/.test(normal) ? normal : phone;
+  return PHONE.test(normal) ? normal : phone;
 };
 
 @Injectable()

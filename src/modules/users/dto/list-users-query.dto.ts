@@ -1,7 +1,10 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Min } from 'class-validator';
+import { EnumField } from "../../../common/decorators/fields.decorator";
+import { SearchQueryDto } from "../../../common/dto/page-query.dto";
+import { ROLES } from "../../roles/roles.constants";
 
-export class ListUsersQueryDto {
-  @ApiPropertyOptional({ default: 1 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) page: number = 1;
+const groups = ["STAFF", "MEMBER"] as const;
+
+export class ListUsersQueryDto extends SearchQueryDto {
+  @EnumField(groups, { nullable: true }) group?: (typeof groups)[number] | null;
+  @EnumField(ROLES, { nullable: true }) role?: string | null;
 }

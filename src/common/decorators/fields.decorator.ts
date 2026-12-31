@@ -10,6 +10,7 @@ import {
   IsEmail,
   IsEnum,
   IsInt,
+  IsISO8601,
   IsString,
   IsUUID,
   Matches,
@@ -20,7 +21,7 @@ import {
   ValidateIf,
 } from "class-validator";
 import { normalizeEmail } from "../utils/normalize-email";
-import { normalizePhone } from "../utils/normalize-phone";
+import { normalizePhone, PHONE, PHONE_MESSAGE } from "../utils/normalize-phone";
 
 interface Options {
   /** May be left out. */
@@ -65,7 +66,7 @@ export const EmailField = (options: Options = {}) =>
 export const PhoneField = (options: Options = {}) =>
   applyDecorators(
     ...base(options, { type: String }, normalizePhone),
-    Matches(/^\+234\d{10}$/, { message: "phone must be a Nigerian number" }),
+    Matches(PHONE, { message: PHONE_MESSAGE }),
   );
 
 export const UuidField = (options: Options = {}) =>
@@ -117,6 +118,14 @@ export const DateField = (options: Options = {}) =>
     ),
     Type(() => Date),
     IsDate(),
+  );
+
+/** A day without a time, for example "2026-12-31". */
+export const DayField = (options: Options = {}) =>
+  applyDecorators(
+    ...base(options, { type: String, format: "date" }),
+    Matches(/^\d{4}-\d{2}-\d{2}$/),
+    IsISO8601({ strict: true }),
   );
 
 /** A list of short texts, trimmed, with no blanks or repeats. */

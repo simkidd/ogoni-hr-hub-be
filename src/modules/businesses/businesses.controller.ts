@@ -62,6 +62,18 @@ export class BusinessesController {
     return this.businesses.manage(user, query);
   }
 
+  /** With the owner's contact details, documents and earlier checks. */
+  @Get("manage/:id")
+  @ApiBearerAuth()
+  @Roles("ADMIN", "REGISTRATION_OFFICER", "VERIFICATION_OFFICER")
+  @ResponseMessage("Business retrieved.")
+  manageOne(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.businesses.manageOne(user, id);
+  }
+
   @Post()
   @ApiBearerAuth()
   @Roles("ENTREPRENEUR")

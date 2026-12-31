@@ -1,7 +1,9 @@
-import { Injectable } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import type { AuthUser } from "../../common/types/auth-user.type";
 import { found } from "../../common/utils/found";
 import { placeSelect, toPlace } from "../../common/utils/place";
+import { isUniqueViolation } from "../../common/utils/prisma-error";
+import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { skillIds } from "../skills/skill-ids";
 import { VerificationsService } from "../verifications/verifications.service";
@@ -16,6 +18,7 @@ export class ProfilesService {
   constructor(
     private readonly db: PrismaService,
     private readonly verifications: VerificationsService,
+    private readonly audit: AuditService,
   ) {}
 
   async mine(userId: string) {
@@ -94,7 +97,33 @@ export class ProfilesService {
   }
 
   async savePersonal(userId: string, dto: PersonalDetailsDto) {
-    await this.db.user.update({ where: { id: userId }, data: dto });
+    await this.db
+      .$transaction(async (tx) => {
+        const { phone } = await tx.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { phone: true },
+        });
+        const newPhone = dto.phone !== undefined && dto.phone !== phone;
+        await tx.user.update({
+          where: { id: userId },
+          data: { ...dto, ...(newPhone && { phoneVerifiedAt: null }) },
+        });
+        if (newPhone)
+          await this.audit.record(
+            {
+              actorId: userId,
+              action: "profile.phone_change",
+              entity: "User",
+              entityId: userId,
+            },
+            tx,
+          );
+      })
+      .catch((error: unknown) => {
+        throw isUniqueViolation(error)
+          ? new ConflictException("Another account uses this phone number.")
+          : error;
+      });
     return this.mine(userId);
   }
 

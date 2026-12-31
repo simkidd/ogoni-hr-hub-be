@@ -9,6 +9,7 @@ import type { FundingStatus, Prisma } from "../../generated/prisma/client";
 import { Paginated } from "../../common/types/api-response.type";
 import { paginate } from "../../common/utils/paginate";
 import type { AuthUser } from "../../common/types/auth-user.type";
+import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -202,12 +203,19 @@ export class FundingService {
   async applications({
     status,
     programmeId,
+    q,
     page,
     limit,
   }: ListApplicationsQueryDto) {
     const where: Prisma.FundingApplicationWhereInput = {
       status: status ?? { not: "DRAFT" },
       ...(programmeId && { programmeId }),
+      ...(q && {
+        OR: [
+          { business: { name: contains(q) } },
+          { applicant: { fullName: contains(q) } },
+        ],
+      }),
     };
     const [rows, total] = await Promise.all([
       this.db.fundingApplication.findMany({

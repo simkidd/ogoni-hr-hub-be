@@ -6,6 +6,10 @@ import type { AuthUser } from "../../common/types/auth-user.type";
 import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { placeSelect, toPlace } from "../../common/utils/place";
+import {
+  contactSelect,
+  reviewSelects,
+} from "../../common/utils/review-selects";
 import { AuditService } from "../audit/audit.service";
 import { CentresService } from "../centres/centres.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -131,16 +135,11 @@ export class BusinessesService {
     user: AuthUser,
     { verification, ...query }: ManageBusinessesQueryDto,
   ) {
-    const seesAll =
-      user.roles.includes("ADMIN") ||
-      user.roles.includes("VERIFICATION_OFFICER");
     const where: Prisma.BusinessWhereInput = {
       AND: [
         this.matching(query),
         verification ? { verificationStatus: verification } : {},
-        seesAll
-          ? {}
-          : { registeredCentre: { officers: { some: { userId: user.id } } } },
+        this.visibleTo(user),
       ],
     };
     const [rows, total] = await Promise.all([
@@ -153,6 +152,33 @@ export class BusinessesService {
       this.db.business.count({ where }),
     ]);
     return new Paginated(rows.map(shape), total, query.page, query.limit);
+  }
+
+  /** Everything an officer needs to check one business. */
+  async manageOne(user: AuthUser, id: string) {
+    const { owner, ...business } = shape(
+      found(
+        await this.db.business.findFirst({
+          where: { AND: [{ id }, this.visibleTo(user)] },
+          select: {
+            ...select,
+            mainChallenge: true,
+            owner: contactSelect,
+            registeredBy: { select: { id: true, fullName: true } },
+            registeredCentre: { select: { id: true, name: true } },
+            ...reviewSelects,
+          },
+        }),
+        "Business",
+      ),
+    );
+    return { ...business, contact: owner };
+  }
+
+  private visibleTo({ id, roles }: AuthUser): Prisma.BusinessWhereInput {
+    return roles.includes("ADMIN") || roles.includes("VERIFICATION_OFFICER")
+      ? {}
+      : { registeredCentre: { officers: { some: { userId: id } } } };
   }
 
   create(ownerId: string, dto: CreateBusinessDto) {

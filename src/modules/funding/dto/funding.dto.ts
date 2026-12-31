@@ -13,7 +13,7 @@ import {
   TextField,
   UuidField,
 } from "../../../common/decorators/fields.decorator";
-import { PageQueryDto } from "../../../common/dto/page-query.dto";
+import { PageQueryDto, SearchQueryDto } from "../../../common/dto/page-query.dto";
 
 const MAX_AMOUNT = 1_000_000_000;
 const publicStatuses = ["OPEN", "PAUSED", "CLOSED"] as const;
@@ -67,7 +67,7 @@ export class UpdateApplicationDto {
   @TextField(2000, { nullable: true }) purpose?: string | null;
 }
 
-export class ListApplicationsQueryDto extends PageQueryDto {
+export class ListApplicationsQueryDto extends SearchQueryDto {
   @EnumField(submitted, { nullable: true }) status?:
     (typeof submitted)[number] | null;
   @UuidField({ optional: true }) programmeId?: string;

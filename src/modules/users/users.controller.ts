@@ -24,7 +24,7 @@ export class UsersController {
   @Get() @Roles("ADMIN") @ResponseMessage("Users retrieved.") list(
     @Query() query: ListUsersQueryDto,
   ) {
-    return this.users.list(query.page);
+    return this.users.list(query);
   }
 
   /** A suspended person is signed out everywhere at once. */

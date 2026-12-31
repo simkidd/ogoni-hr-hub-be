@@ -7,11 +7,13 @@ import {
 import type { Prisma } from "../../generated/prisma/client";
 import { Paginated } from "../../common/types/api-response.type";
 import { paginate } from "../../common/utils/paginate";
+import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { placeSelect, toPlace } from "../../common/utils/place";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { QueueQueryDto, ReviewDto } from "./dto/verification.dto";
+import { subjects } from "./dto/verification.dto";
 
 type Subject =
   { userId: string } | { businessId: string } | { employerId: string };
@@ -75,12 +77,35 @@ export class VerificationsService {
     await this.setStatus(tx, subject, "PENDING");
   }
 
-  async queue(reviewerId: string, { type, page, limit }: QueueQueryDto) {
+  async queue(
+    reviewerId: string,
+    { type, q, lga, page, limit }: QueueQueryDto,
+  ) {
+    const place = lga ? { community: { lga: { name: lga } } } : {};
+    const named = q ? { name: contains(q) } : {};
+    const matches = {
+      person: {
+        user: {
+          is: {
+            ...place,
+            ...(q && {
+              OR: [
+                { fullName: contains(q) },
+                { phone: contains(q.replace(/^0/, "")) },
+                { email: contains(q) },
+              ],
+            }),
+          },
+        },
+      },
+      business: { business: { is: { ...place, ...named } } },
+      employer: { employer: { is: named } },
+    } satisfies Record<string, Prisma.VerificationWhereInput>;
     const where: Prisma.VerificationWhereInput = {
       status: "PENDING",
-      ...(type === "person" && { userId: { not: null } }),
-      ...(type === "business" && { businessId: { not: null } }),
-      ...(type === "employer" && { employerId: { not: null } }),
+      OR: (type ? [type] : subjects)
+        .filter((subject) => !(lga && subject === "employer"))
+        .map((subject) => matches[subject]),
     };
     const [rows, total] = await Promise.all([
       this.db.verification.findMany({

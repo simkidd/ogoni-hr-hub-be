@@ -7,6 +7,7 @@ import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { normalizeName } from "../../common/utils/normalize-name";
 import { placeSelect, toPlace } from "../../common/utils/place";
+import { reviewSelects } from "../../common/utils/review-selects";
 import { AuditService } from "../audit/audit.service";
 import { AuthService } from "../auth/auth.service";
 import { CentresService } from "../centres/centres.service";
@@ -99,27 +100,7 @@ export class PeopleService {
           professionalProfile: true,
           diasporaProfile: true,
           skills: { select: { skill: { select: { name: true } } } },
-          documents: {
-            select: {
-              id: true,
-              type: true,
-              fileName: true,
-              status: true,
-              createdAt: true,
-            },
-            orderBy: { createdAt: "desc" },
-          },
-          verifications: {
-            select: {
-              id: true,
-              status: true,
-              note: true,
-              createdAt: true,
-              reviewedAt: true,
-              reviewedBy: { select: { fullName: true } },
-            },
-            orderBy: { createdAt: "desc" },
-          },
+          ...reviewSelects,
           registeredBy: { select: { id: true, fullName: true } },
           registeredCentre: { select: { id: true, name: true } },
         },

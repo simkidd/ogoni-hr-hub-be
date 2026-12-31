@@ -3,10 +3,15 @@ import {
   ConflictException,
   Injectable,
 } from "@nestjs/common";
-import type { Prisma } from "../../generated/prisma/client";
+import {
+  JobApplicationStatus,
+  type Prisma,
+} from "../../generated/prisma/client";
 import type { PageQueryDto } from "../../common/dto/page-query.dto";
 import { Paginated } from "../../common/types/api-response.type";
+import { bestMatches, inOrder } from "../../common/utils/best-matches";
 import { paginate } from "../../common/utils/paginate";
+import { placeSelect, toPlace } from "../../common/utils/place";
 import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { isUniqueViolation } from "../../common/utils/prisma-error";
@@ -20,6 +25,7 @@ import type {
   ListJobsQueryDto,
   UpdateJobDto,
 } from "./dto/job.dto";
+import { openJob } from "./open-job";
 
 const select = {
   id: true,
@@ -40,12 +46,14 @@ const select = {
   skills: { select: { skill: { select: { name: true } } } },
 } satisfies Prisma.JobSelect;
 
-/** Closing dates pass without anyone editing the job, so the date decides too. */
-const open = (): Prisma.JobWhereInput => ({
-  status: "OPEN",
-  OR: [{ closesAt: null }, { closesAt: { gt: new Date() } }],
-  employer: { verificationStatus: { not: "REJECTED" } },
-});
+const workDetails = {
+  select: {
+    occupation: true,
+    yearsExperience: true,
+    certification: true,
+    availability: true,
+  },
+} as const;
 
 function toJob<T extends Prisma.JobGetPayload<{ select: typeof select }>>({
   employer: { verificationStatus, ...employer },
@@ -72,7 +80,7 @@ export class JobsService {
 
   async list({ category, page, limit, ...query }: ListJobsQueryDto) {
     const where = {
-      AND: [open(), this.matching(query), category ? { category } : {}],
+      AND: [openJob(), this.matching(query), category ? { category } : {}],
     };
     const [rows, total] = await Promise.all([
       this.db.job.findMany({
@@ -89,18 +97,18 @@ export class JobsService {
   async filters(query: ListJobsQueryDto) {
     const [all, counts, locations] = await Promise.all([
       this.db.job.findMany({
-        where: open(),
+        where: openJob(),
         distinct: ["category"],
         select: { category: true },
         orderBy: { category: "asc" },
       }),
       this.db.job.groupBy({
         by: ["category"],
-        where: { AND: [open(), this.matching(query)] },
+        where: { AND: [openJob(), this.matching(query)] },
         _count: true,
       }),
       this.db.job.findMany({
-        where: open(),
+        where: openJob(),
         distinct: ["location"],
         select: { location: true },
         orderBy: { location: "asc" },
@@ -113,6 +121,41 @@ export class JobsService {
       })),
       locations: locations.map((l) => l.location),
     };
+  }
+
+  /** Open jobs that ask for at least one of this person's skills, leaving out those they applied for. */
+  async matches(userId: string, { page, limit }: PageQueryDto) {
+    const shared = { skill: { users: { some: { userId } } } };
+    const [rows, mine] = await Promise.all([
+      this.db.job.findMany({
+        where: {
+          ...openJob(),
+          skills: { some: shared },
+          applications: { none: { userId, status: { not: "WITHDRAWN" } } },
+        },
+        select: {
+          id: true,
+          _count: { select: { skills: { where: shared } } },
+        },
+        orderBy: [{ postedAt: "desc" }, { id: "asc" }],
+      }),
+      this.db.skill.findMany({ where: { users: { some: { userId } } } }),
+    ]);
+    const ids = bestMatches(rows, page, limit);
+    const jobs = await this.db.job.findMany({
+      where: { id: { in: ids } },
+      select,
+    });
+    const known = new Set(mine.map((s) => s.name));
+    return new Paginated(
+      inOrder(ids, jobs.map(toJob)).map((job) => ({
+        ...job,
+        matchingSkills: job.skills.filter((s) => known.has(s)),
+      })),
+      rows.length,
+      page,
+      limit,
+    );
   }
 
   /** Closed jobs stay readable from old links. Drafts do not. */
@@ -133,20 +176,31 @@ export class JobsService {
   }
 
   async mine(userId: string) {
-    const rows = await this.db.job.findMany({
-      where: { employer: { members: { some: { userId } } } },
-      select: {
-        ...select,
-        _count: {
-          select: { applications: { where: { status: { not: "WITHDRAWN" } } } },
-        },
-      },
-      orderBy: { createdAt: "desc" },
+    const where = { employer: { members: { some: { userId } } } };
+    const statuses = Object.values(JobApplicationStatus).filter(
+      (status) => status !== "WITHDRAWN",
+    );
+    const [rows, counts] = await Promise.all([
+      this.db.job.findMany({ where, select, orderBy: { createdAt: "desc" } }),
+      this.db.jobApplication.groupBy({
+        by: ["jobId", "status"],
+        where: { job: where, status: { in: statuses } },
+        _count: true,
+      }),
+    ]);
+    return rows.map((job) => {
+      const own = counts.filter((c) => c.jobId === job.id);
+      return {
+        ...toJob(job),
+        applications: own.reduce((sum, c) => sum + c._count, 0),
+        applicationsByStatus: Object.fromEntries(
+          statuses.map((status) => [
+            status,
+            own.find((c) => c.status === status)?._count ?? 0,
+          ]),
+        ),
+      };
     });
-    return rows.map(({ _count, ...job }) => ({
-      ...toJob(job),
-      applications: _count.applications,
-    }));
   }
 
   async create(userId: string, { skills = [], ...data }: CreateJobDto) {
@@ -204,7 +258,7 @@ export class JobsService {
 
   async apply(userId: string, jobId: string, dto: ApplyDto) {
     found(
-      await this.db.job.findFirst({ where: { id: jobId, ...open() } }),
+      await this.db.job.findFirst({ where: { id: jobId, ...openJob() } }),
       "Open job",
     );
     const again = await this.db.jobApplication.updateMany({
@@ -252,7 +306,7 @@ export class JobsService {
     found(count || null, "Open application");
   }
 
-  /** Applying shares the applicant's name, phone and email with the employer. */
+  /** Applying shares the applicant's contact and work details with the employer. */
   async applicants(
     userId: string,
     jobId: string,
@@ -283,12 +337,13 @@ export class JobsService {
               phone: true,
               email: true,
               verificationStatus: true,
-              workerProfile: {
-                select: { occupation: true, yearsExperience: true },
+              community: placeSelect,
+              skills: {
+                select: { skill: { select: { name: true } } },
+                orderBy: { skill: { name: "asc" } },
               },
-              professionalProfile: {
-                select: { occupation: true, yearsExperience: true },
-              },
+              workerProfile: workDetails,
+              professionalProfile: workDetails,
             },
           },
         },
@@ -304,6 +359,8 @@ export class JobsService {
             workerProfile,
             professionalProfile,
             verificationStatus,
+            community,
+            skills,
             ...person
           },
           ...row
@@ -312,6 +369,8 @@ export class JobsService {
           person: {
             ...person,
             verification: verificationStatus,
+            ...toPlace(community),
+            skills: skills.map((s) => s.skill.name),
             ...(workerProfile ?? professionalProfile),
           },
         }),

@@ -10,7 +10,11 @@ import {
 } from "class-validator";
 import { normalizeEmail } from "../../../common/utils/normalize-email";
 import { normalizeName } from "../../../common/utils/normalize-name";
-import { normalizePhone } from "../../../common/utils/normalize-phone";
+import {
+  normalizePhone,
+  PHONE,
+  PHONE_MESSAGE,
+} from "../../../common/utils/normalize-phone";
 import { SELF_SERVICE_ROLES } from "../../roles/roles.constants";
 
 /** Runs a normaliser on strings. Other types pass through so validation can reject them. */
@@ -42,14 +46,14 @@ export class RegisterDto {
 
   @ApiProperty()
   @clean(normalizePhone)
-  @Matches(/^\+234\d{10}$/, { message: "phone must be a Nigerian number" })
+  @Matches(PHONE, { message: PHONE_MESSAGE })
   phone: string;
 
   @ApiProperty()
   @clean(normalizeEmail)
   @IsEmail()
   email: string;
-  
+
   @ApiProperty()
   @IsString()
   @MinLength(10)

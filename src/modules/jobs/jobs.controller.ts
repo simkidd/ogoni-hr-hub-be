@@ -45,6 +45,14 @@ export class JobsController {
     return this.jobs.filters(query);
   }
 
+  @Get("matches")
+  @ApiBearerAuth()
+  @Roles("ARTISAN", "PROFESSIONAL")
+  @ResponseMessage("Matching jobs retrieved.")
+  matches(@CurrentUser() user: AuthUser, @Query() query: PageQueryDto) {
+    return this.jobs.matches(user.id, query);
+  }
+
   @Get("mine")
   @ApiBearerAuth()
   @Roles("EMPLOYER")

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Paginated } from "../../common/types/api-response.type";
+import { dayRange } from "../../common/utils/day-range";
 import { paginate } from "../../common/utils/paginate";
 import type { ListAuditQueryDto } from "./dto/audit.dto";
 import type { Prisma } from "../../generated/prisma/client";
@@ -26,8 +27,12 @@ export class AuditService {
     await db.auditLog.create({ data: entry });
   }
 
-  async list({ page, limit, action }: ListAuditQueryDto) {
-    const where = action ? { action: { startsWith: action } } : {};
+  async list({ page, limit, action, actorId, from, to }: ListAuditQueryDto) {
+    const where: Prisma.AuditLogWhereInput = {
+      ...(action && { action: { startsWith: action } }),
+      ...(actorId && { actorId }),
+      createdAt: dayRange(from, to),
+    };
     const [rows, total] = await Promise.all([
       this.db.auditLog.findMany({
         where,

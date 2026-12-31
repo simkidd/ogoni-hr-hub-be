@@ -3,13 +3,20 @@ import {
   ForbiddenException,
   Injectable,
 } from "@nestjs/common";
-import type { SearchQueryDto } from "../../common/dto/page-query.dto";
 import { Paginated } from "../../common/types/api-response.type";
 import { paginate } from "../../common/utils/paginate";
 import { contains } from "../../common/utils/contains";
+import { found } from "../../common/utils/found";
+import {
+  contactSelect,
+  reviewSelects,
+} from "../../common/utils/review-selects";
 import { PrismaService } from "../prisma/prisma.service";
 import { VerificationsService } from "../verifications/verifications.service";
-import type { SaveEmployerDto } from "./dto/employer.dto";
+import type {
+  ListEmployersQueryDto,
+  SaveEmployerDto,
+} from "./dto/employer.dto";
 
 const select = {
   id: true,
@@ -28,10 +35,11 @@ export class EmployersService {
     private readonly verifications: VerificationsService,
   ) {}
 
-  async list({ q, page, limit }: SearchQueryDto) {
-    const where = q
-      ? { OR: [{ name: contains(q) }, { industry: contains(q) }] }
-      : {};
+  async list({ q, verification, page, limit }: ListEmployersQueryDto) {
+    const where = {
+      ...(verification && { verificationStatus: verification }),
+      ...(q && { OR: [{ name: contains(q) }, { industry: contains(q) }] }),
+    };
     const [rows, total] = await Promise.all([
       this.db.employer.findMany({
         where,
@@ -60,6 +68,30 @@ export class EmployersService {
       page,
       limit,
     );
+  }
+
+  /** Everything an officer needs to check one employer. */
+  async one(id: string) {
+    const { members, verificationStatus, ...employer } = found(
+      await this.db.employer.findUnique({
+        where: { id },
+        select: {
+          ...select,
+          members: {
+            select: { user: contactSelect },
+            take: 1,
+            orderBy: { createdAt: "asc" },
+          },
+          verifications: reviewSelects.verifications,
+        },
+      }),
+      "Employer",
+    );
+    return {
+      ...employer,
+      verification: verificationStatus,
+      contact: members[0]?.user ?? null,
+    };
   }
 
   async mine(userId: string) {
