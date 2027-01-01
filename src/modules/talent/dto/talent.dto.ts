@@ -17,6 +17,7 @@ export class MatchTalentQueryDto extends PageQueryDto {
 export class ListTalentQueryDto extends SearchQueryDto {
   @TextField(80, { nullable: true }) occupation?: string | null;
   @TextField(40, { nullable: true }) lga?: string | null;
+  @TextField(80, { nullable: true }) community?: string | null;
   @EnumField(Availability, { nullable: true })
   availability?: Availability | null;
 }

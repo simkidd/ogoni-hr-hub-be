@@ -57,6 +57,7 @@ export class TalentService {
     q,
     occupation,
     lga,
+    community,
     availability,
     page,
     limit,
@@ -71,7 +72,14 @@ export class TalentService {
               ...(availability && { availability }),
             })
           : {},
-        lga ? { community: { lga: { name: lga } } } : {},
+        lga || community
+          ? {
+              community: {
+                ...(community && { name: community }),
+                ...(lga && { lga: { name: lga } }),
+              },
+            }
+          : {},
         q
           ? {
               OR: [
@@ -169,12 +177,17 @@ export class TalentService {
       distinct: ["occupation" as const],
       select: { occupation: true },
     };
-    const [workers, professionals, lgas] = await Promise.all([
+    const [workers, professionals, lgas, places] = await Promise.all([
       this.db.workerProfile.findMany(args),
       this.db.professionalProfile.findMany(args),
       this.db.lga.findMany({
         orderBy: { name: "asc" },
         select: { name: true },
+      }),
+      this.db.community.findMany({
+        where: { users: { some: listed } },
+        ...placeSelect,
+        orderBy: { name: "asc" },
       }),
     ]);
     return {
@@ -182,6 +195,7 @@ export class TalentService {
         ...new Set([...workers, ...professionals].map((p) => p.occupation)),
       ].sort(),
       lgas: lgas.map((l) => l.name),
+      communities: places.map((p) => ({ name: p.name, lga: p.lga.name })),
     };
   }
 }
