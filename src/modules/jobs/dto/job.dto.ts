@@ -10,6 +10,7 @@ import {
   IntField,
   TextField,
   TextListField,
+  UuidField,
 } from "../../../common/decorators/fields.decorator";
 import { SearchQueryDto } from "../../../common/dto/page-query.dto";
 
@@ -61,6 +62,18 @@ export class UpdateJobDto {
 
 export class ApplyDto {
   @TextField(2000, { nullable: true }) coverNote?: string | null;
+}
+
+const applicantStatuses = [
+  "SUBMITTED",
+  ...outcomes,
+] as const satisfies JobApplicationStatus[];
+
+/** Leave out `jobId` for the applicants of every job. */
+export class ListApplicantsQueryDto extends SearchQueryDto {
+  @UuidField({ optional: true }) jobId?: string;
+  @EnumField(applicantStatuses, { optional: true })
+  status?: (typeof applicantStatuses)[number];
 }
 
 export class DecideDto {

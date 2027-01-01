@@ -22,6 +22,7 @@ import type {
   ApplyDto,
   CreateJobDto,
   DecideDto,
+  ListApplicantsQueryDto,
   ListJobsQueryDto,
   UpdateJobDto,
 } from "./dto/job.dto";
@@ -311,21 +312,33 @@ export class JobsService {
     found(count || null, "Open application");
   }
 
-  /** Applying shares the applicant's contact and work details with the employer. */
-  async applicants(
-    userId: string,
-    jobId: string,
-    { page, limit }: PageQueryDto,
-  ) {
+  async applicantsOf(userId: string, jobId: string, page: PageQueryDto) {
     found(
       await this.db.job.findFirst({
         where: { id: jobId, employer: { members: { some: { userId } } } },
       }),
       "Job",
     );
+    return this.applicants(userId, { ...page, jobId });
+  }
+
+  /** Applying shares the applicant's contact and work details with the employer. */
+  async applicants(
+    userId: string,
+    { jobId, status, q, page, limit }: ListApplicantsQueryDto,
+  ) {
     const where: Prisma.JobApplicationWhereInput = {
       jobId,
-      status: { not: "WITHDRAWN" },
+      status: status ?? { not: "WITHDRAWN" },
+      job: { employer: { members: { some: { userId } } } },
+      ...(q && {
+        user: {
+          OR: [
+            { fullName: contains(q) },
+            { skills: { some: { skill: { name: contains(q) } } } },
+          ],
+        },
+      }),
     };
     const [rows, total] = await Promise.all([
       this.db.jobApplication.findMany({
@@ -335,6 +348,7 @@ export class JobsService {
           status: true,
           coverNote: true,
           submittedAt: true,
+          job: { select: { id: true, title: true } },
           user: {
             select: {
               id: true,

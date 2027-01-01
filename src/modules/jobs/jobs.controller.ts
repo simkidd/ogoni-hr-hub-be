@@ -20,6 +20,7 @@ import {
   ApplyDto,
   CreateJobDto,
   DecideDto,
+  ListApplicantsQueryDto,
   ListJobsQueryDto,
   UpdateJobDto,
 } from "./dto/job.dto";
@@ -59,6 +60,18 @@ export class JobsController {
   @ResponseMessage("Your jobs retrieved.")
   mine(@CurrentUser() user: AuthUser) {
     return this.jobs.mine(user.id);
+  }
+
+  /** Who applied for any of this employer's jobs, longest waiting first. */
+  @Get("applicants")
+  @ApiBearerAuth()
+  @Roles("EMPLOYER")
+  @ResponseMessage("Applicants retrieved.")
+  allApplicants(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ListApplicantsQueryDto,
+  ) {
+    return this.jobs.applicants(user.id, query);
   }
 
   @Get("applications/mine")
@@ -123,7 +136,7 @@ export class JobsController {
     @Param("id", ParseUUIDPipe) id: string,
     @Query() query: PageQueryDto,
   ) {
-    return this.jobs.applicants(user.id, id, query);
+    return this.jobs.applicantsOf(user.id, id, query);
   }
 
   @Post(":id/applications")
