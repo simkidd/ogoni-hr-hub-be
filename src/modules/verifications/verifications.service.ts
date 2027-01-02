@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
 } from "@nestjs/common";
 import type { Prisma } from "../../generated/prisma/client";
 import { Paginated } from "../../common/types/api-response.type";
@@ -11,9 +12,11 @@ import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { placeSelect, toPlace } from "../../common/utils/place";
 import { AuditService } from "../audit/audit.service";
+import { MailService } from "../mail/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { QueueQueryDto, ReviewDto } from "./dto/verification.dto";
 import { subjects } from "./dto/verification.dto";
+import { verificationEmail } from "./verification-email";
 
 type Subject =
   { userId: string } | { businessId: string } | { employerId: string };
@@ -53,9 +56,12 @@ type Row = Prisma.VerificationGetPayload<{ include: typeof include }>;
 
 @Injectable()
 export class VerificationsService {
+  private readonly logger = new Logger(VerificationsService.name);
+
   constructor(
     private readonly db: PrismaService,
     private readonly audit: AuditService,
+    private readonly mail: MailService,
   ) {}
 
   /** Puts a record in the queue, unless it is already waiting. A verified record goes back only when `recheck` is true. */
@@ -169,7 +175,36 @@ export class VerificationsService {
         tx,
       );
     });
+    // Not awaited: the decision is saved, so the officer does not wait for the email.
+    void this.tell(row, { status, note }).catch((error: Error) =>
+      this.logger.error(`No verification email sent. ${error.message}`),
+    );
     return { id, status };
+  }
+
+  /** Emails the result to the person, the business owner or the people of the company. */
+  private async tell(row: Row, { status, note }: ReviewDto) {
+    const { type, name } = this.describe(row);
+    const { user, business, employer } = row;
+    const ids = user
+      ? [user.id]
+      : business
+        ? [business.ownerId]
+        : employer!.members.map((m) => m.userId);
+    const people = await this.db.user.findMany({
+      where: { id: { in: ids }, status: "ACTIVE" },
+      select: { email: true, fullName: true },
+    });
+    // The login page sends people who are already logged in to their own dashboard.
+    const url = this.mail.siteUrl("/login");
+    await Promise.all(
+      people.map(({ email, fullName }) =>
+        this.mail.send({
+          to: email,
+          ...verificationEmail({ fullName, type, name, status, note, url }),
+        }),
+      ),
+    );
   }
 
   /** Why this officer may not review this record, or null. */

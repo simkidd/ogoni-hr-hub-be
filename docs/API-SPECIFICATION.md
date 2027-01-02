@@ -46,6 +46,8 @@ Every route, with its fields, is in Swagger at `/api/docs`. "Public" needs no lo
 | /audit, /staff-invitations |                                        |                                                                         | ADMIN; accepting an invitation is public                                      |
 | /users/:id/status  |                                                |                                                                         | PATCH (ADMIN)                                                                 |
 
+A decision on `/verifications/:id/review` is emailed to the person, the business owner or the people of the company, with the note.
+
 `phone` accepts `0XXXXXXXXXX` or `+234XXXXXXXXXX` and is always stored and returned as `+234XXXXXXXXXX`.
 
 `/auth/login` refuses staff accounts and `/auth/staff/login` refuses all others. Staff are ADMIN, REGISTRATION_OFFICER, VERIFICATION_OFFICER and FUNDING_REVIEWER. Both answer 401 with the same message as a wrong password.

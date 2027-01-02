@@ -88,7 +88,7 @@ export class MailService {
 
   private html(lines: string[], action: Mail["action"]) {
     const paragraph = (content: string) =>
-      `<p style="margin:0 0 16px">${content}</p>`;
+      `<p style="margin:0 0 16px;white-space:pre-line">${content}</p>`;
     return `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f7f7f5;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#1f2a24"><div style="max-width:520px;margin:0 auto;padding:28px;background:#ffffff;border:1px solid #d5dad4;border-radius:4px"><p style="margin:0 0 20px;font-size:18px;font-weight:bold;color:#145c3a">OGONI HR HUB</p>${lines
       .map((line) => paragraph(escape(line)))
       .join("")}${
