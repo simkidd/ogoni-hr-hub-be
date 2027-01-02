@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
 } from "@nestjs/common";
 import { randomBytes } from "crypto";
 import type { FundingStatus, Prisma } from "../../generated/prisma/client";
@@ -12,6 +13,7 @@ import type { AuthUser } from "../../common/types/auth-user.type";
 import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { AuditService } from "../audit/audit.service";
+import { MailService } from "../mail/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../storage/storage.service";
 import type {
@@ -22,6 +24,7 @@ import type {
   StartApplicationDto,
   UpdateApplicationDto,
 } from "./dto/funding.dto";
+import { fundingEmail } from "./funding-email";
 
 const programmeSelect = {
   id: true,
@@ -87,10 +90,13 @@ const nextSteps: Partial<Record<FundingStatus, FundingStatus[]>> = {
 
 @Injectable()
 export class FundingService {
+  private readonly logger = new Logger(FundingService.name);
+
   constructor(
     private readonly db: PrismaService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
+    private readonly mail: MailService,
   ) {}
 
   async programmes({
@@ -401,7 +407,38 @@ export class FundingService {
     if (status === "REJECTED" && !note)
       throw new BadRequestException("Say why the application was rejected.");
     await this.move(id, application.status, status, user.id, note);
+    // Not awaited: the decision is saved, so the reviewer does not wait for the email.
+    void this.tell(id, status, note).catch((error: Error) =>
+      this.logger.error(`No funding email sent. ${error.message}`),
+    );
     return this.application(user, id);
+  }
+
+  /** Emails the applicant, unless the step is not news to them. */
+  private async tell(id: string, status: FundingStatus, note?: string | null) {
+    const a = await this.db.fundingApplication.findUniqueOrThrow({
+      where: { id },
+      select: {
+        reference: true,
+        amountRequested: true,
+        programme: { select: { name: true } },
+        business: { select: { name: true } },
+        applicant: { select: { email: true, fullName: true, status: true } },
+      },
+    });
+    const email = fundingEmail({
+      fullName: a.applicant.fullName,
+      programme: a.programme.name,
+      business: a.business.name,
+      amount: a.amountRequested,
+      reference: a.reference,
+      status,
+      note,
+      // The login page sends people who are already logged in to their own dashboard.
+      url: this.mail.siteUrl("/login"),
+    });
+    if (email && a.applicant.status === "ACTIVE")
+      await this.mail.send({ to: a.applicant.email, ...email });
   }
 
   private async ownBusiness(user: AuthUser, id: string) {

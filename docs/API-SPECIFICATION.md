@@ -46,7 +46,7 @@ Every route, with its fields, is in Swagger at `/api/docs`. "Public" needs no lo
 | /audit, /staff-invitations |                                        |                                                                         | ADMIN; accepting an invitation is public                                      |
 | /users/:id/status  |                                                |                                                                         | PATCH (ADMIN)                                                                 |
 
-A decision on `/verifications/:id/review` is emailed to the person, the business owner or the people of the company, with the note.
+A decision on `/verifications/:id/review` is emailed to the person, the business owner or the people of the company, with the note. A funding applicant is emailed when an application is shortlisted, approved or rejected.
 
 `phone` accepts `0XXXXXXXXXX` or `+234XXXXXXXXXX` and is always stored and returned as `+234XXXXXXXXXX`.
 
