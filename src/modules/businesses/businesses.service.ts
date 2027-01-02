@@ -8,6 +8,7 @@ import { found } from "../../common/utils/found";
 import { placeSelect, toPlace } from "../../common/utils/place";
 import {
   contactSelect,
+  lastReviewSelect,
   reviewSelects,
 } from "../../common/utils/review-selects";
 import { AuditService } from "../audit/audit.service";
@@ -41,6 +42,7 @@ const ownSelect = {
   fundingInterests: true,
   isPublic: true,
   _count: { select: { enquiries: true } },
+  verifications: lastReviewSelect,
 } satisfies Prisma.BusinessSelect;
 
 /** Shown to everyone: the owner chose to be listed and an officer has not rejected it. */
@@ -63,10 +65,12 @@ const shape = <T extends Prisma.BusinessGetPayload<{ select: typeof select }>>({
 });
 const shapeOwn = ({
   _count,
+  verifications,
   ...row
 }: Prisma.BusinessGetPayload<{ select: typeof ownSelect }>) => ({
   ...shape(row),
   enquiries: _count.enquiries,
+  lastReview: verifications[0] ?? null,
 });
 
 @Injectable()

@@ -9,6 +9,7 @@ import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import {
   contactSelect,
+  lastReviewSelect,
   reviewSelects,
 } from "../../common/utils/review-selects";
 import { PrismaService } from "../prisma/prisma.service";
@@ -97,12 +98,16 @@ export class EmployersService {
   async mine(userId: string) {
     const employer = await this.db.employer.findFirst({
       where: { members: { some: { userId } } },
-      select,
+      select: { ...select, verifications: lastReviewSelect },
       orderBy: { createdAt: "asc" },
     });
     if (!employer) return null;
-    const { verificationStatus, ...rest } = employer;
-    return { ...rest, verification: verificationStatus };
+    const { verificationStatus, verifications, ...rest } = employer;
+    return {
+      ...rest,
+      verification: verificationStatus,
+      lastReview: verifications[0] ?? null,
+    };
   }
 
   async save(userId: string, dto: SaveEmployerDto) {

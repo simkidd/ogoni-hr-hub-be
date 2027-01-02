@@ -25,6 +25,14 @@ export const reviewSelects = {
   },
 } satisfies Pick<Prisma.UserSelect, "documents" | "verifications">;
 
+/** The latest decision with its note, for the people it is about. */
+export const lastReviewSelect = {
+  where: { status: { not: "PENDING" } },
+  select: { status: true, note: true, reviewedAt: true },
+  orderBy: { createdAt: "desc" },
+  take: 1,
+} satisfies Prisma.User$verificationsArgs;
+
 export const contactSelect = {
   select: { id: true, fullName: true, phone: true, email: true },
 } as const;

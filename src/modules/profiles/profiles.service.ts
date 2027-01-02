@@ -3,6 +3,7 @@ import type { AuthUser } from "../../common/types/auth-user.type";
 import { found } from "../../common/utils/found";
 import { placeSelect, toPlace } from "../../common/utils/place";
 import { isUniqueViolation } from "../../common/utils/prisma-error";
+import { lastReviewSelect } from "../../common/utils/review-selects";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { skillIds } from "../skills/skill-ids";
@@ -43,12 +44,7 @@ export class ProfilesService {
             select: { skill: { select: { name: true } } },
             orderBy: { skill: { name: "asc" } },
           },
-          verifications: {
-            where: { status: { not: "PENDING" } },
-            select: { status: true, note: true, reviewedAt: true },
-            orderBy: { createdAt: "desc" },
-            take: 1,
-          },
+          verifications: lastReviewSelect,
         },
       }),
       "Profile",
