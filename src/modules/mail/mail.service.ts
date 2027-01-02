@@ -1,5 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import {
+  DEFAULT_MAIL_PROVIDER,
+  MAIL_PROVIDERS,
+  type MailProviderName,
+} from "./mail-providers";
 
 export interface Mail {
   to: string;
@@ -19,7 +24,7 @@ const escape = (text: string) =>
       ]!,
   );
 
-/** Sends emails with Resend. Its web API is used because Render blocks SMTP on the free plan. */
+/** Sends emails with the provider named in MAIL_PROVIDER. */
 @Injectable()
 export class MailService {
   private readonly logger = new Logger("Mail");
@@ -45,32 +50,38 @@ export class MailService {
     const text = [...lines, action && `${action.label}: ${action.url}`]
       .filter(Boolean)
       .join("\n\n");
-    const key = this.config.get<string>("RESEND_API_KEY");
+    const provider =
+      MAIL_PROVIDERS[
+        this.config.get<MailProviderName>("MAIL_PROVIDER") ||
+          DEFAULT_MAIL_PROVIDER
+      ];
+    const key = this.config.get<string>(provider.keyName);
     const from = this.config.get<string>("MAIL_FROM");
     if (!key || !from) {
       if (this.config.get("NODE_ENV") === "production")
-        throw new Error("Set RESEND_API_KEY and MAIL_FROM to send emails.");
+        throw new Error(
+          `Set ${provider.keyName} and MAIL_FROM to send emails.`,
+        );
       this.logger.log(`Not sent, for ${to}: ${subject}\n\n${text}\n`);
       return false;
     }
-    const res = await fetch("https://api.resend.com/emails", {
+    const res = await fetch(provider.url, {
       method: "POST",
-      headers: {
-        authorization: `Bearer ${key}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        subject,
-        text,
-        html: this.html(lines, action),
-      }),
+      headers: { ...provider.headers(key), "content-type": "application/json" },
+      body: JSON.stringify(
+        provider.body({
+          from,
+          to,
+          subject,
+          text,
+          html: this.html(lines, action),
+        }),
+      ),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok)
       throw new Error(
-        `Resend answered ${res.status}: ${(await res.text()).slice(0, 300)}`,
+        `${provider.name} answered ${res.status}: ${(await res.text()).slice(0, 300)}`,
       );
     return true;
   }
