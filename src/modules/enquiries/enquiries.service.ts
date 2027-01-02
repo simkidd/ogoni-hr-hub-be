@@ -1,10 +1,12 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import type { PageQueryDto } from "../../common/dto/page-query.dto";
 import type { Prisma } from "../../generated/prisma/client";
 import { Paginated } from "../../common/types/api-response.type";
 import { paginate } from "../../common/utils/paginate";
 import type { AuthUser } from "../../common/types/auth-user.type";
 import { found } from "../../common/utils/found";
+import { startOfDay } from "../../common/utils/start-of-day";
+import { MailService } from "../mail/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type {
   MyEnquiriesQueryDto,
@@ -19,7 +21,12 @@ const toHub: Prisma.EnquiryWhereInput = { recipientId: null, businessId: null };
 
 @Injectable()
 export class EnquiriesService {
-  constructor(private readonly db: PrismaService) {}
+  private readonly logger = new Logger(EnquiriesService.name);
+
+  constructor(
+    private readonly db: PrismaService,
+    private readonly mail: MailService,
+  ) {}
 
   async send(dto: SendEnquiryDto) {
     if (!dto.email && !dto.phone)
@@ -53,7 +60,56 @@ export class EnquiriesService {
         }),
         "Profile",
       );
-    await this.db.enquiry.create({ data: dto });
+    const { id } = await this.db.enquiry.create({ data: dto });
+    // Not awaited: the message is saved, so the sender does not wait for the email.
+    void this.tell(id).catch((error: Error) =>
+      this.logger.error(`No message email sent. ${error.message}`),
+    );
+  }
+
+  /**
+   * Tells the reader that a message is waiting. Not who wrote it or what it says: anyone can
+   * send one without an account, so they could use our emails to spread links.
+   */
+  private async tell(id: string) {
+    const person = {
+      select: { id: true, email: true, fullName: true, status: true },
+    };
+    const { createdAt, business, recipient } =
+      await this.db.enquiry.findUniqueOrThrow({
+        where: { id },
+        select: {
+          createdAt: true,
+          business: { select: { name: true, owner: person } },
+          recipient: person,
+        },
+      });
+    const reader = business?.owner ?? recipient;
+    if (!reader || reader.status !== "ACTIVE") return;
+    // Once a day, until they have read the earlier ones.
+    const alreadyTold = await this.db.enquiry.count({
+      where: {
+        ...sentTo(reader.id),
+        status: "NEW",
+        createdAt: { gte: startOfDay(), lt: createdAt },
+      },
+    });
+    if (alreadyTold) return;
+    await this.mail.send({
+      to: reader.email,
+      subject: business
+        ? `New message for ${business.name}`
+        : "You have a new message",
+      lines: [
+        `Hello ${reader.fullName},`,
+        `Someone sent a message to ${business ? business.name : "you"} on OGONI HR HUB. Open your dashboard to read it and see how to reply.`,
+        "If more messages come today, we will not email you again until you have read this one.",
+      ],
+      action: {
+        label: "Open your dashboard",
+        url: this.mail.siteUrl("/login"),
+      },
+    });
   }
 
   mine(userId: string, { status, ...query }: MyEnquiriesQueryDto) {

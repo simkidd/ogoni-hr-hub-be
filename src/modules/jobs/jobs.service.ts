@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
 } from "@nestjs/common";
 import {
   JobApplicationStatus,
@@ -15,7 +16,9 @@ import { placeSelect, toPlace } from "../../common/utils/place";
 import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { isUniqueViolation } from "../../common/utils/prisma-error";
+import { startOfDay } from "../../common/utils/start-of-day";
 import { EmployersService } from "../employers/employers.service";
+import { MailService } from "../mail/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { skillIds } from "../skills/skill-ids";
 import type {
@@ -79,9 +82,12 @@ function toJob<T extends Prisma.JobGetPayload<{ select: typeof select }>>({
 
 @Injectable()
 export class JobsService {
+  private readonly logger = new Logger(JobsService.name);
+
   constructor(
     private readonly db: PrismaService,
     private readonly employers: EmployersService,
+    private readonly mail: MailService,
   ) {}
 
   async list({ category, page, limit, ...query }: ListJobsQueryDto) {
@@ -279,10 +285,66 @@ export class JobsService {
             ? new ConflictException("You have already applied for this job.")
             : error;
         });
-    return this.db.jobApplication.findUniqueOrThrow({
+    const application = await this.db.jobApplication.findUniqueOrThrow({
       where: { jobId_userId: { jobId, userId } },
       select: { id: true, status: true, submittedAt: true },
     });
+    // Not for someone who withdrew and applies again: the employer already knows of them.
+    // Not awaited, so the applicant does not wait for the email.
+    if (!again.count)
+      void this.tell(application.id).catch((error: Error) =>
+        this.logger.error(`No job application email sent. ${error.message}`),
+      );
+    return application;
+  }
+
+  /** Emails the people of the company about the first application of the day for a job. */
+  private async tell(id: string) {
+    const { jobId, submittedAt, user, job } =
+      await this.db.jobApplication.findUniqueOrThrow({
+        where: { id },
+        select: {
+          jobId: true,
+          submittedAt: true,
+          user: { select: { fullName: true } },
+          job: {
+            select: {
+              title: true,
+              employer: {
+                select: {
+                  members: {
+                    where: { user: { status: "ACTIVE" } },
+                    select: {
+                      user: { select: { email: true, fullName: true } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+    const alreadyTold = await this.db.jobApplication.count({
+      where: { jobId, submittedAt: { gte: startOfDay(), lt: submittedAt } },
+    });
+    if (alreadyTold) return;
+    await Promise.all(
+      job.employer.members.map(({ user: { email, fullName } }) =>
+        this.mail.send({
+          to: email,
+          subject: `New application for ${job.title}`,
+          lines: [
+            `Hello ${fullName},`,
+            `${user.fullName} applied for your job, ${job.title}.`,
+            "We email you once a day for each job. Your dashboard shows everyone who applied.",
+          ],
+          action: {
+            label: "See the applicants",
+            url: this.mail.siteUrl("/login", { next: "/employer/applicants" }),
+          },
+        }),
+      ),
+    );
   }
 
   async myApplications(userId: string) {
