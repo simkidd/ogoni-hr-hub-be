@@ -6,6 +6,7 @@
 - Roles are read from the database on every request. Self-registration allows only ARTISAN, PROFESSIONAL, ENTREPRENEUR, EMPLOYER, DIASPORA.
 - Staff (admins, officers, funding reviewers) log in only through `/auth/staff/login`; `/auth/login` refuses them. An account with a staff role and another role counts as staff. The audit log records `auth.staff_login`.
 - Password reset: `/auth/forgot-password` emails a link that works once, for one hour, at most one a minute and five an hour for each account. Only a hash of it is stored (`VerificationCode`). The answer is the same for unknown emails. Setting a new password ends every session.
+- Staff invitations: an admin invites by email, and the link works once, for 7 days. Only a hash of it is stored (`StaffInvitation`). Inviting the same email again cancels the earlier link. If the email cannot be sent, the API returns the token to the admin, who passes the link on.
 - Session cookie: a second httpOnly cookie holding only the account's roles, signed with SESSION_COOKIE_SECRET. The frontend uses it to choose which page to show. It is reissued on every refresh and cleared on logout or when a refresh is refused. The API never accepts it.
 
 ## Frontend sessions
@@ -18,7 +19,7 @@
 
 ## Not built
 
-Email/phone verification, admin assignment UI, staff invitations, linking officers to a centre. When the people, business and funding routes are built, they must check the role, limit registration officers to their own centre, and stop officers verifying people they registered.
+Email/phone verification, admin assignment UI, linking officers to a centre. When the people, business and funding routes are built, they must check the role, limit registration officers to their own centre, and stop officers verifying people they registered.
 
 SameSite=Strict requires frontend and API on the same site (for example app.example.org and api.example.org).
 To make the first admin, add a UserRole row linking the user to the ADMIN role. Staff log in at `/admin/login`.

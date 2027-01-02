@@ -37,8 +37,11 @@ export class MailService {
     return url.toString();
   }
 
-  /** Without an API key nothing is sent. In development the email is printed in the terminal instead. */
-  async send({ to, subject, lines, action }: Mail) {
+  /**
+   * True when the email was sent. Without an API key nothing is sent: in development the email
+   * is printed in the terminal instead.
+   */
+  async send({ to, subject, lines, action }: Mail): Promise<boolean> {
     const text = [...lines, action && `${action.label}: ${action.url}`]
       .filter(Boolean)
       .join("\n\n");
@@ -48,7 +51,7 @@ export class MailService {
       if (this.config.get("NODE_ENV") === "production")
         throw new Error("Set RESEND_API_KEY and MAIL_FROM to send emails.");
       this.logger.log(`Not sent, for ${to}: ${subject}\n\n${text}\n`);
-      return;
+      return false;
     }
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -69,6 +72,7 @@ export class MailService {
       throw new Error(
         `Resend answered ${res.status}: ${(await res.text()).slice(0, 300)}`,
       );
+    return true;
   }
 
   private html(lines: string[], action: Mail["action"]) {

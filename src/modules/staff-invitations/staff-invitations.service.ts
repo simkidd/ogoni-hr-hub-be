@@ -2,12 +2,14 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
 } from "@nestjs/common";
 import { found } from "../../common/utils/found";
 import { normalizeName } from "../../common/utils/normalize-name";
 import { createToken, hashToken } from "../../common/utils/token";
 import { AuditService } from "../audit/audit.service";
 import { AuthService } from "../auth/auth.service";
+import { MailService } from "../mail/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type {
   AcceptInvitationDto,
@@ -15,13 +17,23 @@ import type {
 } from "./dto/staff-invitation.dto";
 
 const VALID_DAYS = 7;
+/** How the email names each job. */
+const JOBS: Record<string, string> = {
+  REGISTRATION_OFFICER: "a registration officer",
+  VERIFICATION_OFFICER: "a verification officer",
+  FUNDING_REVIEWER: "a funding reviewer",
+  ADMIN: "an administrator",
+};
 
 @Injectable()
 export class StaffInvitationsService {
+  private readonly logger = new Logger(StaffInvitationsService.name);
+
   constructor(
     private readonly db: PrismaService,
     private readonly auth: AuthService,
     private readonly audit: AuditService,
+    private readonly mail: MailService,
   ) {}
 
   async list() {
@@ -46,11 +58,12 @@ export class StaffInvitationsService {
       throw new BadRequestException(
         "Only registration officers belong to a centre.",
       );
-    if (centreId)
-      found(
-        await this.db.centre.findUnique({ where: { id: centreId } }),
-        "Centre",
-      );
+    const centre = centreId
+      ? found(
+          await this.db.centre.findUnique({ where: { id: centreId } }),
+          "Centre",
+        )
+      : null;
     if (await this.db.user.count({ where: { email } }))
       throw new ConflictException("An account with this email already exists.");
     const token = createToken();
@@ -73,6 +86,7 @@ export class StaffInvitationsService {
           invitedById: adminId,
           expiresAt: new Date(Date.now() + VALID_DAYS * 86_400_000),
         },
+        include: { invitedBy: { select: { fullName: true } } },
       });
     });
     await this.audit.record({
@@ -82,13 +96,42 @@ export class StaffInvitationsService {
       entityId: invitation.id,
       metadata: { role },
     });
+    const sent = await this.email(
+      email,
+      token,
+      `${invitation.invitedBy.fullName} invited you to join OGONI HR HUB as ${JOBS[role]}${centre ? ` at ${centre.name}` : ""}.`,
+    );
     return {
       id: invitation.id,
       email,
       role,
       expiresAt: invitation.expiresAt,
-      token,
+      ...(!sent && { token }),
     };
+  }
+
+  /** The invitation stays open when the email fails: the admin can still pass the link on. */
+  private async email(to: string, token: string, intro: string) {
+    try {
+      return await this.mail.send({
+        to,
+        subject: "Your invitation to OGONI HR HUB",
+        lines: [
+          "Hello,",
+          `${intro} Use the button below to create your staff account. It works once, for ${VALID_DAYS} days.`,
+          "If you did not expect this, ignore this email.",
+        ],
+        action: {
+          label: "Create your account",
+          url: this.mail.siteUrl("/admin/join", { token }),
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `No invitation email sent. ${(error as Error).message}`,
+      );
+      return false;
+    }
   }
 
   async revoke(adminId: string, id: string) {

@@ -33,7 +33,7 @@ export class StaffInvitationsController {
     return this.invitations.list();
   }
 
-  /** Returns the token once. No email is sent yet, so the admin passes it on. */
+  /** Emails the link. Returns the token only when no email was sent, so the admin can pass it on. */
   @Post()
   @ResponseMessage("Invitation created.")
   invite(@CurrentUser() user: AuthUser, @Body() dto: InviteStaffDto) {
