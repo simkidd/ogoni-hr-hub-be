@@ -13,7 +13,10 @@ import {
   TextField,
   UuidField,
 } from "../../../common/decorators/fields.decorator";
-import { PageQueryDto, SearchQueryDto } from "../../../common/dto/page-query.dto";
+import {
+  PageQueryDto,
+  SearchQueryDto,
+} from "../../../common/dto/page-query.dto";
 
 const MAX_AMOUNT = 1_000_000_000;
 const publicStatuses = ["OPEN", "PAUSED", "CLOSED"] as const;
@@ -63,6 +66,7 @@ export class StartApplicationDto {
 }
 
 export class UpdateApplicationDto {
+  @UuidField({ optional: true }) businessId?: string;
   @IntField(1, MAX_AMOUNT, { nullable: true }) amountRequested?: number | null;
   @TextField(2000, { nullable: true }) purpose?: string | null;
 }

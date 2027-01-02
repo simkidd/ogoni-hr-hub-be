@@ -13,6 +13,7 @@ import { contains } from "../../common/utils/contains";
 import { found } from "../../common/utils/found";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { StorageService } from "../storage/storage.service";
 import type {
   DecideApplicationDto,
   ListApplicationsQueryDto,
@@ -89,6 +90,7 @@ export class FundingService {
   constructor(
     private readonly db: PrismaService,
     private readonly audit: AuditService,
+    private readonly storage: StorageService,
   ) {}
 
   async programmes({
@@ -288,24 +290,10 @@ export class FundingService {
     user: AuthUser,
     { programmeId, businessId }: StartApplicationDto,
   ) {
-    found(
-      await this.db.business.findFirst({
-        where: { id: businessId, ownerId: user.id },
-      }),
-      "Business",
-    );
+    await this.ownBusiness(user, businessId);
     await this.openProgramme(programmeId);
     const { id } = await this.db.$transaction(async (tx) => {
-      // Holds the business row, so two clicks cannot start two applications.
-      await tx.$queryRaw`SELECT id FROM businesses WHERE id = ${businessId}::uuid FOR UPDATE`;
-      if (
-        await tx.fundingApplication.count({
-          where: { programmeId, businessId, status: { not: "REJECTED" } },
-        })
-      )
-        throw new ConflictException(
-          "This business already has an application for this programme.",
-        );
+      await this.assertFirstApplication(tx, programmeId, businessId);
       return tx.fundingApplication.create({
         data: {
           reference: `OG-${randomBytes(4).toString("hex").toUpperCase()}`,
@@ -320,24 +308,63 @@ export class FundingService {
   }
 
   async update(user: AuthUser, id: string, dto: UpdateApplicationDto) {
-    const { count } = await this.db.fundingApplication.updateMany({
-      where: { id, applicantId: user.id, status: "DRAFT" },
-      data: dto,
+    const { businessId } = dto;
+    if (businessId) await this.ownBusiness(user, businessId);
+    await this.db.$transaction(async (tx) => {
+      const where = { id, applicantId: user.id, status: "DRAFT" as const };
+      const draft = found(
+        await tx.fundingApplication.findFirst({ where }),
+        "Draft application",
+      );
+      if (businessId && businessId !== draft.businessId)
+        await this.assertFirstApplication(tx, draft.programmeId, businessId);
+      const { count } = await tx.fundingApplication.updateMany({
+        where,
+        data: dto,
+      });
+      found(count || null, "Draft application");
     });
-    found(count || null, "Draft application");
     return this.application(user, id);
+  }
+
+  /** Only a draft can be deleted. Its files go too. */
+  async remove(user: AuthUser, id: string) {
+    await this.db.$transaction(
+      async (tx) => {
+        // Holds the draft, so it cannot be submitted while its files are being deleted.
+        await tx.$queryRaw`SELECT id FROM funding_applications WHERE id = ${id}::uuid FOR UPDATE`;
+        const { documents } = found(
+          await tx.fundingApplication.findFirst({
+            where: { id, applicantId: user.id, status: "DRAFT" },
+            select: { documents: { select: { storagePath: true } } },
+          }),
+          "Draft application",
+        );
+        for (const { storagePath } of documents)
+          await this.storage.remove(storagePath);
+        await tx.document.deleteMany({ where: { fundingApplicationId: id } });
+        await tx.fundingApplication.delete({ where: { id } });
+      },
+      { timeout: 30_000 },
+    );
   }
 
   async submit(user: AuthUser, id: string) {
     const draft = found(
       await this.db.fundingApplication.findFirst({
         where: { id, applicantId: user.id, status: "DRAFT" },
-        include: { documents: true },
+        include: {
+          documents: true,
+          business: { select: { verificationStatus: true } },
+        },
       }),
       "Draft application",
     );
     const programme = await this.openProgramme(draft.programmeId);
     const problems = [
+      ...(draft.business.verificationStatus !== "VERIFIED"
+        ? ["An officer must verify your business before you can send this."]
+        : []),
       ...(!draft.amountRequested
         ? ["Enter the amount you need."]
         : draft.amountRequested > programme.maxAmount
@@ -375,6 +402,31 @@ export class FundingService {
       throw new BadRequestException("Say why the application was rejected.");
     await this.move(id, application.status, status, user.id, note);
     return this.application(user, id);
+  }
+
+  private async ownBusiness(user: AuthUser, id: string) {
+    found(
+      await this.db.business.findFirst({ where: { id, ownerId: user.id } }),
+      "Business",
+    );
+  }
+
+  /** A business can apply once for each programme, and again after a rejection. */
+  private async assertFirstApplication(
+    tx: Prisma.TransactionClient,
+    programmeId: string,
+    businessId: string,
+  ) {
+    // Holds the business row, so two clicks cannot start two applications.
+    await tx.$queryRaw`SELECT id FROM businesses WHERE id = ${businessId}::uuid FOR UPDATE`;
+    if (
+      await tx.fundingApplication.count({
+        where: { programmeId, businessId, status: { not: "REJECTED" } },
+      })
+    )
+      throw new ConflictException(
+        "This business already has an application for this programme.",
+      );
   }
 
   /** The status and its history row always change together. */

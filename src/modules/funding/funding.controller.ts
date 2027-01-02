@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -90,7 +91,7 @@ export class FundingController {
 
   @Get("applications/mine")
   @ApiBearerAuth()
-  @Roles("ENTREPRENEUR")
+  @Roles("ENTREPRENEUR", "ARTISAN")
   @ResponseMessage("Your applications retrieved.")
   mine(@CurrentUser() user: AuthUser) {
     return this.funding.mine(user.id);
@@ -98,7 +99,7 @@ export class FundingController {
 
   @Get("applications/:id")
   @ApiBearerAuth()
-  @Roles("ENTREPRENEUR", "ADMIN", "FUNDING_REVIEWER")
+  @Roles("ENTREPRENEUR", "ARTISAN", "ADMIN", "FUNDING_REVIEWER")
   @ResponseMessage("Application retrieved.")
   application(
     @CurrentUser() user: AuthUser,
@@ -109,7 +110,7 @@ export class FundingController {
 
   @Post("applications")
   @ApiBearerAuth()
-  @Roles("ENTREPRENEUR")
+  @Roles("ENTREPRENEUR", "ARTISAN")
   @ResponseMessage("Draft saved.")
   start(@CurrentUser() user: AuthUser, @Body() dto: StartApplicationDto) {
     return this.funding.start(user, dto);
@@ -117,7 +118,7 @@ export class FundingController {
 
   @Patch("applications/:id")
   @ApiBearerAuth()
-  @Roles("ENTREPRENEUR")
+  @Roles("ENTREPRENEUR", "ARTISAN")
   @ResponseMessage("Draft saved.")
   update(
     @CurrentUser() user: AuthUser,
@@ -127,10 +128,22 @@ export class FundingController {
     return this.funding.update(user, id, dto);
   }
 
+  /** Deletes the files that were added to it too. */
+  @Delete("applications/:id")
+  @ApiBearerAuth()
+  @Roles("ENTREPRENEUR", "ARTISAN")
+  @ResponseMessage("Draft deleted.")
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.funding.remove(user, id);
+  }
+
   @Post("applications/:id/submit")
   @HttpCode(200)
   @ApiBearerAuth()
-  @Roles("ENTREPRENEUR")
+  @Roles("ENTREPRENEUR", "ARTISAN")
   @ResponseMessage("Application submitted.")
   submit(
     @CurrentUser() user: AuthUser,

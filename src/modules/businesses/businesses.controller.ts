@@ -44,7 +44,7 @@ export class BusinessesController {
 
   @Get("mine")
   @ApiBearerAuth()
-  @Roles("ENTREPRENEUR")
+  @Roles("ENTREPRENEUR", "ARTISAN")
   @ResponseMessage("Your businesses retrieved.")
   mine(@CurrentUser() user: AuthUser) {
     return this.businesses.mine(user.id);
@@ -76,7 +76,7 @@ export class BusinessesController {
 
   @Post()
   @ApiBearerAuth()
-  @Roles("ENTREPRENEUR")
+  @Roles("ENTREPRENEUR", "ARTISAN")
   @ResponseMessage("Business added.")
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateBusinessDto) {
     return this.businesses.create(user.id, dto);
@@ -92,7 +92,7 @@ export class BusinessesController {
 
   @Patch(":id")
   @ApiBearerAuth()
-  @Roles("ENTREPRENEUR")
+  @Roles("ENTREPRENEUR", "ARTISAN")
   @ResponseMessage("Business updated.")
   update(
     @CurrentUser() user: AuthUser,
