@@ -9,7 +9,7 @@ import { startOfDay } from "../../common/utils/start-of-day";
 import { MailService } from "../mail/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type {
-  MyEnquiriesQueryDto,
+  EnquiriesQueryDto,
   SendEnquiryDto,
   UpdateEnquiryDto,
 } from "./dto/enquiry.dto";
@@ -17,7 +17,11 @@ import type {
 const sentTo = (userId: string): Prisma.EnquiryWhereInput => ({
   OR: [{ recipientId: userId }, { business: { ownerId: userId } }],
 });
-const toHub: Prisma.EnquiryWhereInput = { recipientId: null, businessId: null };
+/** Messages to the hub itself, not to a business or a person. */
+export const toHub: Prisma.EnquiryWhereInput = {
+  recipientId: null,
+  businessId: null,
+};
 
 @Injectable()
 export class EnquiriesService {
@@ -112,12 +116,12 @@ export class EnquiriesService {
     });
   }
 
-  mine(userId: string, { status, ...query }: MyEnquiriesQueryDto) {
+  mine(userId: string, { status, ...query }: EnquiriesQueryDto) {
     return this.page({ ...sentTo(userId), status }, query);
   }
 
-  hub(query: PageQueryDto) {
-    return this.page(toHub, query);
+  hub({ status, ...query }: EnquiriesQueryDto) {
+    return this.page({ ...toHub, status }, query);
   }
 
   async update(user: AuthUser, id: string, dto: UpdateEnquiryDto) {

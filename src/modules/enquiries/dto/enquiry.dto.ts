@@ -21,7 +21,7 @@ export class SendEnquiryDto {
   @TextField(1000) message: string;
 }
 
-export class MyEnquiriesQueryDto extends PageQueryDto {
+export class EnquiriesQueryDto extends PageQueryDto {
   @EnumField(EnquiryStatus, { optional: true }) status?: EnquiryStatus;
 }
 

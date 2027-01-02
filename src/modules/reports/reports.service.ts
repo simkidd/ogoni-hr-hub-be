@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { AuthUser } from "../../common/types/auth-user.type";
 import { dayRange } from "../../common/utils/day-range";
 import { Prisma } from "../../generated/prisma/client";
+import { toHub } from "../enquiries/enquiries.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { STAFF_ROLES } from "../roles/roles.constants";
 import type { ReportQueryDto } from "./dto/report.dto";
@@ -19,6 +20,11 @@ interface Filter {
   range?: ReturnType<typeof dayRange>;
   lga?: string | null;
 }
+/** Applications for a course or a scholarship that still need a decision. */
+const undecided = {
+  status: { in: ["SUBMITTED", "SHORTLISTED"] },
+} satisfies Prisma.TrainingApplicationWhereInput &
+  Prisma.ScholarshipApplicationWhereInput;
 const inArea = (lga?: string | null) =>
   lga ? { community: { lga: { name: lga } } } : {};
 
@@ -64,22 +70,39 @@ export class ReportsService {
 
   async waiting({ roles }: AuthUser) {
     const admin = roles.includes("ADMIN");
-    const [verifications, applications, possibleDuplicates] = await Promise.all(
-      [
-        admin || roles.includes("VERIFICATION_OFFICER")
-          ? this.pendingChecks()
-          : null,
-        admin || roles.includes("FUNDING_REVIEWER")
-          ? this.applicationsByStatus()
-          : null,
-        admin
-          ? this.db.summitRecord.count({
-              where: { status: "POSSIBLE_DUPLICATE" },
-            })
-          : null,
-      ],
-    );
-    return { verifications, applications, possibleDuplicates };
+    const [
+      verifications,
+      applications,
+      possibleDuplicates,
+      training,
+      scholarships,
+      messages,
+    ] = await Promise.all([
+      admin || roles.includes("VERIFICATION_OFFICER")
+        ? this.pendingChecks()
+        : null,
+      admin || roles.includes("FUNDING_REVIEWER")
+        ? this.applicationsByStatus()
+        : null,
+      admin
+        ? this.db.summitRecord.count({
+            where: { status: "POSSIBLE_DUPLICATE" },
+          })
+        : null,
+      admin ? this.db.trainingApplication.count({ where: undecided }) : null,
+      admin ? this.db.scholarshipApplication.count({ where: undecided }) : null,
+      admin
+        ? this.db.enquiry.count({ where: { ...toHub, status: "NEW" } })
+        : null,
+    ]);
+    return {
+      verifications,
+      applications,
+      possibleDuplicates,
+      training,
+      scholarships,
+      messages,
+    };
   }
 
   private async pendingChecks(lga?: string | null) {

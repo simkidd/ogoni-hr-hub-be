@@ -11,6 +11,7 @@ import {
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ResponseMessage } from "../../common/decorators/response-message.decorator";
+import { ApplicantsQueryDto } from "../../common/dto/applicants-query.dto";
 import { PageQueryDto } from "../../common/dto/page-query.dto";
 import { PublicRead } from "../../common/decorators/public-read.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
@@ -39,8 +40,8 @@ export class ScholarshipsController {
   @ApiBearerAuth()
   @Roles("ADMIN")
   @ResponseMessage("Scholarships retrieved.")
-  manage(@Query() query: PageQueryDto) {
-    return this.scholarship.manage(query);
+  manage() {
+    return this.scholarship.manage();
   }
 
   @Get("applications/mine")
@@ -100,7 +101,7 @@ export class ScholarshipsController {
   @ResponseMessage("Applications retrieved.")
   applicants(
     @Param("id", ParseUUIDPipe) id: string,
-    @Query() query: PageQueryDto,
+    @Query() query: ApplicantsQueryDto,
   ) {
     return this.scholarship.applicants(id, query);
   }

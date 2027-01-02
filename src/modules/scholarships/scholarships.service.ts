@@ -1,7 +1,9 @@
 import { ConflictException, Injectable } from "@nestjs/common";
+import type { ApplicantsQueryDto } from "../../common/dto/applicants-query.dto";
 import type { PageQueryDto } from "../../common/dto/page-query.dto";
 import type { Prisma } from "../../generated/prisma/client";
 import { Paginated } from "../../common/types/api-response.type";
+import { applicantCounts } from "../../common/utils/applicant-counts";
 import { paginate } from "../../common/utils/paginate";
 import { found } from "../../common/utils/found";
 import { isUniqueViolation } from "../../common/utils/prisma-error";
@@ -31,8 +33,24 @@ export class ScholarshipsService {
     return this.page(open(), query);
   }
 
-  manage(query: PageQueryDto) {
-    return this.page({}, query);
+  /** For staff: all of them, drafts too, newest first. */
+  async manage() {
+    const [rows, counts] = await Promise.all([
+      this.db.scholarship.findMany({
+        omit,
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      }),
+      this.db.scholarshipApplication.groupBy({
+        by: ["scholarshipId", "status"],
+        _count: true,
+      }),
+    ]);
+    return rows.map((row) => ({
+      ...row,
+      applicants: applicantCounts(
+        counts.filter((c) => c.scholarshipId === row.id),
+      ),
+    }));
   }
 
   async one(id: string) {
@@ -107,8 +125,14 @@ export class ScholarshipsService {
     found(count || null, "Open application");
   }
 
-  async applicants(scholarshipId: string, { page, limit }: PageQueryDto) {
-    const where = { scholarshipId, status: { not: "WITHDRAWN" as const } };
+  async applicants(
+    scholarshipId: string,
+    { page, limit, status }: ApplicantsQueryDto,
+  ) {
+    const where = {
+      scholarshipId,
+      status: status ?? { not: "WITHDRAWN" as const },
+    };
     const [rows, total] = await Promise.all([
       this.db.scholarshipApplication.findMany({
         where,
@@ -131,10 +155,18 @@ export class ScholarshipsService {
 
   async decide(adminId: string, id: string, { status }: DecideScholarshipDto) {
     const { count } = await this.db.scholarshipApplication.updateMany({
-      where: { id, status: { not: "WITHDRAWN" } },
+      where: { id, status: { in: ["SUBMITTED", "SHORTLISTED"], not: status } },
       data: { status },
     });
-    found(count || null, "Application");
+    if (!count) {
+      found(
+        await this.db.scholarshipApplication.findUnique({ where: { id } }),
+        "Application",
+      );
+      throw new ConflictException(
+        "This application has changed. Reload the page to see it.",
+      );
+    }
     await this.record(adminId, status.toLowerCase(), id);
     return { id, status };
   }

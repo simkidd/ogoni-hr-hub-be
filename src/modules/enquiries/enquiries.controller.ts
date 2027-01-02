@@ -11,13 +11,12 @@ import {
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ResponseMessage } from "../../common/decorators/response-message.decorator";
 import { Throttle } from "@nestjs/throttler";
-import { PageQueryDto } from "../../common/dto/page-query.dto";
 import { Public } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import type { AuthUser } from "../../common/types/auth-user.type";
 import {
-  MyEnquiriesQueryDto,
+  EnquiriesQueryDto,
   SendEnquiryDto,
   UpdateEnquiryDto,
 } from "./dto/enquiry.dto";
@@ -39,7 +38,7 @@ export class EnquiriesController {
   @Get("mine")
   @ApiBearerAuth()
   @ResponseMessage("Enquiries retrieved.")
-  mine(@CurrentUser() user: AuthUser, @Query() query: MyEnquiriesQueryDto) {
+  mine(@CurrentUser() user: AuthUser, @Query() query: EnquiriesQueryDto) {
     return this.enquiries.mine(user.id, query);
   }
 
@@ -48,7 +47,7 @@ export class EnquiriesController {
   @ApiBearerAuth()
   @Roles("ADMIN")
   @ResponseMessage("Enquiries retrieved.")
-  hub(@Query() query: PageQueryDto) {
+  hub(@Query() query: EnquiriesQueryDto) {
     return this.enquiries.hub(query);
   }
 
