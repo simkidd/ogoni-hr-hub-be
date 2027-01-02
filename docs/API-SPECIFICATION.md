@@ -10,6 +10,8 @@ Codes: VALIDATION_ERROR 400, UNAUTHENTICATED 401, FORBIDDEN 403, NOT_FOUND 404, 
 | POST   | /auth/register   | public         | fullName, phone, email, password, accountType |
 | POST   | /auth/login      | public         | email, password                               |
 | POST   | /auth/staff/login | public        | email, password                               |
+| POST   | /auth/forgot-password | public    | email                                         |
+| POST   | /auth/reset-password  | public    | token, password                               |
 | POST   | /auth/refresh    | refresh cookie |                                               |
 | POST   | /auth/logout     | refresh cookie |                                               |
 | GET    | /auth/me         | signed in      |                                               |

@@ -22,6 +22,7 @@ import { EmployersModule } from "./modules/employers/employers.module";
 import { EnquiriesModule } from "./modules/enquiries/enquiries.module";
 import { FundingModule } from "./modules/funding/funding.module";
 import { JobsModule } from "./modules/jobs/jobs.module";
+import { MailModule } from "./modules/mail/mail.module";
 import { LocationsModule } from "./modules/locations/locations.module";
 import { MentorshipModule } from "./modules/mentorship/mentorship.module";
 import { PeopleModule } from "./modules/people/people.module";
@@ -56,6 +57,7 @@ import { VerificationsModule } from "./modules/verifications/verifications.modul
     PrismaModule,
     AuditModule,
     StorageModule,
+    MailModule,
     HealthModule,
     AuthModule,
     UsersModule,

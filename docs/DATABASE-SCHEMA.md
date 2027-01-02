@@ -15,7 +15,7 @@ Then: `npm run db:migrate` in development, `npm run db:deploy` in production.
 
 ## Models by area
 
-All 38 models exist in the database and have API code, except VerificationCode (waiting for an email or SMS provider) and Permission (access is checked by role).
+All 38 models exist in the database and have API code, except Permission (access is checked by role).
 
 - Accounts: User, Role, Permission, UserRole, RolePermission, RefreshToken, VerificationCode, StaffInvitation, AuditLog
 - Places: Lga, Community, Centre, CentreOfficer

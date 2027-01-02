@@ -36,6 +36,28 @@ export class LoginDto {
   password: string;
 }
 
+export class ForgotPasswordDto {
+  @ApiProperty()
+  @clean(normalizeEmail)
+  @IsEmail()
+  email: string;
+}
+
+export class ResetPasswordDto {
+  /** From the link in the email. */
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  token: string;
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(10)
+  @MaxLength(128)
+  password: string;
+}
+
 export class RegisterDto {
   @ApiProperty()
   @clean(normalizeName)

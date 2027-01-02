@@ -14,4 +14,4 @@ Artisans, professionals/job seekers, employers, entrepreneurs, diaspora members,
 
 **Screens still showing sample text:** the artisan, professional, employer and diaspora dashboards, the funding application steps, application tracking, the business profile, and the other admin pages.
 
-**Waiting for a provider:** password reset, phone and email checks (email or SMS); file upload (Supabase Storage keys).
+**Waiting for a provider:** phone and email checks (email or SMS); file upload (Supabase Storage keys).

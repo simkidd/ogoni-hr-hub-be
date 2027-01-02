@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Logger,
   Post,
   Req,
   Res,
@@ -16,7 +17,13 @@ import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Public } from "../../common/decorators/public.decorator";
 import { ResponseMessage } from "../../common/decorators/response-message.decorator";
 import { AuthService } from "./auth.service";
-import { LoginDto, RegisterDto } from "./dto/auth.dto";
+import {
+  ForgotPasswordDto,
+  LoginDto,
+  RegisterDto,
+  ResetPasswordDto,
+} from "./dto/auth.dto";
+import { PasswordResetService } from "./password-reset.service";
 
 const COOKIE = "refresh_token";
 const SESSION_COOKIE = "session";
@@ -39,7 +46,12 @@ const sessionOptions = (): CookieOptions => ({
 @Throttle({ default: { limit: 10, ttl: 60_000 } })
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  private readonly logger = new Logger("Auth");
+
+  constructor(
+    private readonly auth: AuthService,
+    private readonly passwords: PasswordResetService,
+  ) {}
 
   @Public()
   @Post("register")
@@ -71,6 +83,32 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.send(res, await this.auth.staffLogin(dto));
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post("forgot-password")
+  @HttpCode(200)
+  @ResponseMessage("If this email has an account, a link is on its way.")
+  forgotPassword(@Body() { email }: ForgotPasswordDto) {
+    // Not awaited: the time it takes would show whether the email has an account.
+    void this.passwords
+      .request(email)
+      .catch((error: Error) =>
+        this.logger.error(`No password email sent. ${error.message}`),
+      );
+  }
+
+  @Public()
+  @Post("reset-password")
+  @HttpCode(200)
+  @ResponseMessage("Password changed.")
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.passwords.reset(dto);
+    this.clear(res);
   }
 
   @Public()
